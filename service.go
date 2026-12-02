@@ -256,6 +256,9 @@ func (s *Service) queue(ctx context.Context, tx Tx, p account.Principal, c Group
 	if !c.BotEnabled {
 		return Result{}, NewErrorDetail(ErrDisabled, "bot_disabled", "bot_enabled", 0)
 	}
+	if s.Bot == nil && (cap == "groups.messages.send" || cap == "groups.messages.recall") {
+		return Result{}, ErrDisabled
+	}
 	pending, e := tx.PendingActions(c.ID)
 	if e != nil {
 		return Result{}, e
@@ -694,7 +697,7 @@ type Blacklist struct {
 
 func (s *Service) eligible(ctx context.Context, tx Tx, c GroupConfig, m Member) (bool, error) {
 	result, e := s.assessEligibility(ctx, tx, c, m, nil)
-	return e == nil && result.state == "eligible", e
+	return e == nil && result.state == eligible, e
 }
 
 type admissionTrigger int
@@ -757,14 +760,13 @@ func (s *Service) admissionWithFacts(ctx context.Context, tx Tx, p account.Princ
 	}
 	previous := m.State
 	assessment, e := s.assessEligibility(ctx, tx, c, m, cache)
-	ok := assessment.state == "eligible"
 	if e != nil {
 		return out, e
 	}
 	switch {
 	case m.Exempt:
 		m.State = "exempt"
-	case ok:
+	case assessment.state == eligible:
 		m.State = "restored"
 		m.Deadline = time.Time{}
 		m.Extended = false
@@ -789,7 +791,7 @@ func (s *Service) admissionWithFacts(ctx context.Context, tx Tx, p account.Princ
 		m.State = "awaiting_verification"
 		m.Deadline = time.Time{}
 		m.Reminder = time.Time{}
-	default:
+	case assessment.state == ineligible:
 		if m.Deadline.IsZero() {
 			m.State = "grace"
 			m.Deadline = s.now().Add(time.Duration(c.GraceSeconds) * time.Second)

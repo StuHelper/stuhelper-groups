@@ -137,14 +137,14 @@ func setup(t *testing.T) *fixture {
 		}
 		adminPool.Close()
 	})
-	f := &fixture{r: &postgres.Repository{Pool: pool}, pool: pool, now: time.Date(2026, 11, 9, 0, 0, 0, 0, time.UTC), facts: &facts{value: g.Facts{Bound: true, Student: true, StudentKnown: true, StageKnown: true, Fields: map[string]g.CardField{"name": {Allowed: true, Available: true, Value: "测试"}, "gender": {Allowed: true, Available: true, Value: "unknown"}, "nickname": {Allowed: true, Available: true, Value: "自由昵称"}}}}, bot: &bot{out: map[string]g.Outcome{}}}
+	f := &fixture{r: &postgres.Repository{Pool: pool}, pool: pool, now: time.Date(2026, 11, 9, 0, 0, 0, 0, time.UTC), facts: &facts{value: g.Facts{OneBotBound: true, Student: true, StudentKnown: true, StageKnown: true, Fields: map[string]g.CardField{"name": {Allowed: true, Available: true, Value: "测试"}, "gender": {Allowed: true, Available: true, Value: "unknown"}, "nickname": {Allowed: true, Available: true, Value: "自由昵称"}}}}, bot: &bot{out: map[string]g.Outcome{}}}
 	if e = f.r.Migrate(ctx); e != nil {
 		t.Fatal(e)
 	}
 	if e = f.r.Migrate(ctx); e != nil {
 		t.Fatal(e)
 	}
-	f.s = &g.Service{Repo: f.r, PlatformIdentity: identity{}, Auth: admin.Service{Repo: authRepo{authStore{revoked: &f.revoked}}, Identity: identity{}}, Facts: f.facts, Bot: f.bot, Now: func() time.Time { return f.now }, Random: func(n int64) (int64, error) { return 0, nil }}
+	f.s = &g.Service{Repo: f.r, PlatformIdentity: identity{}, Auth: admin.Service{Repo: authRepo{authStore{revoked: &f.revoked}}, Identity: identity{}}, Facts: f.facts, Bot: f.bot, BotPlatform: func(string) string { return "onebot" }, Now: func() time.Time { return f.now }, Random: func(n int64) (int64, error) { return 0, nil }}
 	_, e = f.s.Configure(ctx, manager, "setup", config())
 	if e != nil {
 		t.Fatal(e)

@@ -335,12 +335,24 @@ func (s *Service) authorizePending(ctx context.Context, tx Tx, g string, a *Acti
 		if e := tx.Get(bucket(g, "members"), a.Command.Target, &m); e != nil {
 			return e
 		}
-		ok, e := s.eligible(ctx, tx, c, m)
+		facts, e := s.assessEligibility(ctx, tx, c, m, nil)
 		if e != nil {
 			return e
 		}
-		cancel := (a.Command.Kind != "approve" && !m.Joined) || (a.Command.Kind == "approve" && m.Joined) || (a.Command.Kind == "kick" && (ok || m.Exempt || s.now().Before(m.Deadline))) || (a.Command.Kind == "remind" && (ok || m.Exempt)) || (a.Command.Kind == "approve" && !ok) || (a.Command.Kind == "welcome" && !ok) || (a.Command.Kind == "mute" && (ok || m.Exempt)) || (a.Command.Kind == "unmute" && !ok)
-		if cancel {
+		allowed := false
+		if m.State != "removed" {
+			switch a.Command.Kind {
+			case "approve":
+				allowed = !m.Joined && facts.state == eligible
+			case "welcome", "unmute":
+				allowed = m.Joined && facts.state == eligible
+			case "remind", "mute":
+				allowed = m.Joined && !m.Exempt && facts.state == ineligible
+			case "kick":
+				allowed = m.Joined && !m.Exempt && facts.state == ineligible && !m.Deadline.IsZero() && !s.now().Before(m.Deadline)
+			}
+		}
+		if !allowed {
 			return s.cancelAction(ctx, tx, g, a, "")
 		}
 	} else if a.Capability == "entertainment" {

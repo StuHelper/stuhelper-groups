@@ -535,6 +535,8 @@ export interface components {
             /** @enum {string} */
             mode: "before" | "muted" | "password";
             require_student: boolean;
+            /** @description Require QQ Connect in addition to the deployed bot channel binding. */
+            require_qq_connect: boolean;
             accept_alumni: boolean;
             accept_temporary: boolean;
             /** Format: int64 */
@@ -595,6 +597,8 @@ export interface components {
             /** @enum {string} */
             mode: "before" | "muted" | "password";
             require_student: boolean;
+            /** @description Require QQ Connect in addition to the deployed bot channel binding. */
+            require_qq_connect: boolean;
             accept_alumni: boolean;
             accept_temporary: boolean;
             /** Format: int64 */
@@ -1098,11 +1102,11 @@ export interface components {
              */
             eligibility: "eligible" | "ineligible" | "unknown";
             /** @description Confirmed unmet conditions only. restricted discloses no blacklist reasons or management data. */
-            missing_conditions: ("qq_binding" | "student_verification" | "alumni_not_accepted" | "temporary_not_accepted" | "password" | "restricted")[];
-            /** @description Required facts whose provider explicitly reported unknown. A provider failure instead returns HTTP 503 with no partial page. */
-            unknown_conditions: ("student_eligibility" | "student_stage")[];
+            missing_conditions: ("qq_onebot" | "qq_official" | "qq_connect" | "student_verification" | "alumni_not_accepted" | "temporary_not_accepted" | "password" | "restricted")[];
+            /** @description Facts required for admission that are not yet known, including an unconfigured channel for a bot-enabled group. A provider failure instead returns HTTP 503. */
+            unknown_conditions: ("bot_channel" | "student_eligibility" | "student_stage")[];
             /** @description UI action categories, not authorization grants. Unknown facts suggest refresh. Unsupported stages suggest contacting an administrator rather than repeating verification. */
-            next_actions: ("bind_qq" | "verify_student" | "submit_password" | "contact_group_admin" | "refresh")[];
+            next_actions: ("bind_qq_onebot" | "bind_qq_official" | "bind_qq_connect" | "verify_student" | "submit_password" | "contact_group_admin" | "refresh")[];
             /** @description Optional card template field keys not yet disclosed or available for this group's card check; never contains field values. */
             missing_card_fields?: ("school" | "grade" | "department" | "name" | "student_id" | "gender" | "nickname")[];
             /** @description Optional hint describing where to locate the dynamic password; present only when requires_password is true and a hint is configured. */

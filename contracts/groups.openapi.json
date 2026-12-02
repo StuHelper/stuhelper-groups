@@ -2948,6 +2948,10 @@
           "require_student": {
             "type": "boolean"
           },
+          "require_qq_connect": {
+            "type": "boolean",
+            "description": "Require QQ Connect in addition to the deployed bot channel binding."
+          },
           "accept_alumni": {
             "type": "boolean"
           },
@@ -3132,6 +3136,7 @@
           "school",
           "mode",
           "require_student",
+          "require_qq_connect",
           "accept_alumni",
           "accept_temporary",
           "grace_seconds",
@@ -3204,6 +3209,10 @@
           },
           "require_student": {
             "type": "boolean"
+          },
+          "require_qq_connect": {
+            "type": "boolean",
+            "description": "Require QQ Connect in addition to the deployed bot channel binding."
           },
           "accept_alumni": {
             "type": "boolean"
@@ -3392,6 +3401,7 @@
           "school",
           "mode",
           "require_student",
+          "require_qq_connect",
           "accept_alumni",
           "accept_temporary",
           "grace_seconds",
@@ -4682,7 +4692,9 @@
             "items": {
               "type": "string",
               "enum": [
-                "qq_binding",
+                "qq_onebot",
+                "qq_official",
+                "qq_connect",
                 "student_verification",
                 "alumni_not_accepted",
                 "temporary_not_accepted",
@@ -4695,24 +4707,27 @@
           "unknown_conditions": {
             "type": "array",
             "uniqueItems": true,
-            "maxItems": 2,
+            "maxItems": 3,
             "items": {
               "type": "string",
               "enum": [
+                "bot_channel",
                 "student_eligibility",
                 "student_stage"
               ]
             },
-            "description": "Required facts whose provider explicitly reported unknown. A provider failure instead returns HTTP 503 with no partial page."
+            "description": "Facts required for admission that are not yet known, including an unconfigured channel for a bot-enabled group. A provider failure instead returns HTTP 503."
           },
           "next_actions": {
             "type": "array",
             "uniqueItems": true,
-            "maxItems": 5,
+            "maxItems": 7,
             "items": {
               "type": "string",
               "enum": [
-                "bind_qq",
+                "bind_qq_onebot",
+                "bind_qq_official",
+                "bind_qq_connect",
                 "verify_student",
                 "submit_password",
                 "contact_group_admin",
