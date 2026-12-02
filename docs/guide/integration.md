@@ -1,7 +1,7 @@
 ---
 type: guide
 status: Accepted
-updated: 2026-11-22
+updated: 2026-12-02
 ---
 
 # Groups 装配指南
@@ -359,20 +359,22 @@ eligibility 为 eligible、ineligible 或 unknown，只说明当前准入条件�
 
 | missing_conditions | 含义与 next_actions |
 | --- | --- |
-| qq_binding | 三项 QQ 绑定未全部完成，bind_qq |
+| qq_onebot | 目标群经 OneBot 管理，bind_qq_onebot |
+| qq_official | 目标群经官方机器人管理，bind_qq_official |
+| qq_connect | 群设置要求 QQ 互联，bind_qq_connect |
 | student_verification | 已确认缺少学生资格，verify_student |
 | alumni_not_accepted | 当前群不接受校友，contact_group_admin |
 | temporary_not_accepted | 当前群不接受临时新生，contact_group_admin |
 | password | 本人尚未通过当前口令要求，submit_password；管理员尚未设置口令时为 contact_group_admin |
 | restricted | 存在有效准入限制，contact_group_admin，不返回管理原因 |
 
-unknown_conditions 为 student_eligibility 或 student_stage，next_actions 提示 refresh。学籍阶段只在已有有效学生资格时参与判断；已确认没有学生资格时直接引导认证，不要求用户重复认证已有有效资格。
+unknown_conditions 包括 bot_channel、student_eligibility 和 student_stage，next_actions 提示 refresh。学籍阶段只在已有有效学生资格时参与判断；已确认没有学生资格时直接引导认证，不要求用户重复认证已有有效资格。
 
 requires_password 表示群采用口令模式，即使本人已经通过口令也保持 true；是否仍需提交由 missing_conditions 中的 password 表示。通过口令不会自动授予学生资格。
 
-next_actions 是 Web 动作类别，不是权限令牌。前端将 bind_qq、verify_student、submit_password、contact_group_admin、refresh 映射到自身页面或刷新操作。条件已满足但仍待加入或状态尚待更新时，也提示 refresh。
+next_actions 是 Web 动作类别，不是权限令牌。前端按下一步动作打开对应 QQ 绑定、学生认证、动态口令或联系入口，也可刷新。条件已满足但仍待加入或状态尚待更新时，也提示 refresh。
 
-需要读取当前事实时，FactsProvider 缺失、实际依赖调用失败或事实格式矛盾，返回 503 groups_unavailable，不返回已经计算的部分页面。绑定事实未知应由提供方返回错误，不能用 Bound=false 冒充已确认的未绑定。
+需要读取当前事实时，FactsProvider 缺失、实际依赖调用失败或事实格式矛盾，返回 503 groups_unavailable，不返回已经计算的部分页面。提供方应明确区分绑定缺失和依赖查询失败。
 
 此接口复用入群与执行前检查的资格判定，只读取数据，不执行入群批准、提醒、移出，不写业务查看审计、inbox 或 outbox。实际状态推进仍由 Consume、Sweep 和机器人回执负责。
 
@@ -380,7 +382,9 @@ SDK 使用 listMyGroups 和 listGroupDirectory 读取本人群列表及公开目
 
 GET /api/v1/groups/directory 支持按 school、category、cursor、limit 查询 discoverable=true 的群公开卡片，包含分类、简介、准入摘要、口令提示与本人状态，不暴露完整群号或管理计数。
 
-要求学生资格的群只向当前具备该校校园资格的请求人展示。单群黑名单过滤对应群，平台黑名单返回禁止访问。每页先取候选再筛选，可返回带续页游标的短页或空页。
+要求学生资格的群只向当前具备该校校园资格的人展示。单群黑名单过滤对应群，平台黑名单返回禁止访问。数据库先筛选可见群，再按群 ID 分页。有后续可见群时，游标取当前页最后一个可见群的 ID。
+
+`student_stage_status` 表示本人学生阶段与群规则的匹配结果。校友和临时新生限制、阶段待确认均在卡片中单独标出，用户仍可浏览群规则。
 
 ### 群摘要与列表
 

@@ -4980,6 +4980,17 @@
           "accept_temporary": {
             "type": "boolean"
           },
+          "student_stage_status": {
+            "type": "string",
+            "enum": [
+              "not_required",
+              "eligible",
+              "unknown",
+              "alumni_not_accepted",
+              "temporary_not_accepted"
+            ],
+            "description": "How the caller's current student stage matches this group's rules. This field describes student stage only."
+          },
           "requires_password": {
             "type": "boolean"
           },
@@ -5018,6 +5029,7 @@
           "require_student",
           "accept_alumni",
           "accept_temporary",
+          "student_stage_status",
           "requires_password",
           "joined",
           "state"
@@ -5035,7 +5047,7 @@
           },
           "next_cursor": {
             "type": "string",
-            "description": "Last scanned group ID if another page may exist, or empty when exhausted."
+            "description": "Last returned group ID if another visible group exists, or empty when exhausted."
           }
         },
         "required": [

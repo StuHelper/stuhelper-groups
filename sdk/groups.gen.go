@@ -378,6 +378,33 @@ func (e DirectoryGroupState) Valid() bool {
 	}
 }
 
+// Defines values for DirectoryGroupStudentStageStatus.
+const (
+	DirectoryGroupStudentStageStatusAlumniNotAccepted    DirectoryGroupStudentStageStatus = "alumni_not_accepted"
+	DirectoryGroupStudentStageStatusEligible             DirectoryGroupStudentStageStatus = "eligible"
+	DirectoryGroupStudentStageStatusNotRequired          DirectoryGroupStudentStageStatus = "not_required"
+	DirectoryGroupStudentStageStatusTemporaryNotAccepted DirectoryGroupStudentStageStatus = "temporary_not_accepted"
+	DirectoryGroupStudentStageStatusUnknown              DirectoryGroupStudentStageStatus = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the DirectoryGroupStudentStageStatus enum.
+func (e DirectoryGroupStudentStageStatus) Valid() bool {
+	switch e {
+	case DirectoryGroupStudentStageStatusAlumniNotAccepted:
+		return true
+	case DirectoryGroupStudentStageStatusEligible:
+		return true
+	case DirectoryGroupStudentStageStatusNotRequired:
+		return true
+	case DirectoryGroupStudentStageStatusTemporaryNotAccepted:
+		return true
+	case DirectoryGroupStudentStageStatusUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExemptBatchCommandKind.
 const (
 	ExemptBatchCommandKindExempt ExemptBatchCommandKind = "exempt"
@@ -1822,6 +1849,9 @@ type DirectoryGroup struct {
 
 	// State Caller's own active membership or application state, or empty when none.
 	State DirectoryGroupState `json:"state"`
+
+	// StudentStageStatus How the caller's current student stage matches this group's rules. This field describes student stage only.
+	StudentStageStatus DirectoryGroupStudentStageStatus `json:"student_stage_status"`
 }
 
 // DirectoryGroupCategory defines model for DirectoryGroup.Category.
@@ -1833,11 +1863,14 @@ type DirectoryGroupMode string
 // DirectoryGroupState Caller's own active membership or application state, or empty when none.
 type DirectoryGroupState string
 
+// DirectoryGroupStudentStageStatus How the caller's current student stage matches this group's rules. This field describes student stage only.
+type DirectoryGroupStudentStageStatus string
+
 // DirectoryGroupPage defines model for DirectoryGroupPage.
 type DirectoryGroupPage struct {
 	Items []DirectoryGroup `json:"items"`
 
-	// NextCursor Last scanned group ID if another page may exist, or empty when exhausted.
+	// NextCursor Last returned group ID if another visible group exists, or empty when exhausted.
 	NextCursor string `json:"next_cursor"`
 }
 

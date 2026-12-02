@@ -159,12 +159,8 @@ func TestGroupDirectoryDiscoveryFilteringVisibilityAndPasswordHint(t *testing.T)
 		t.Fatalf("page 1: %+v", p1)
 	}
 	p2 := directoryPage(t, f, user, "?school=buaa&limit=1&cursor="+p1.NextCursor)
-	if len(p2.Items) != 1 || p2.Items[0].ID != "buaa-freshman-2026" || p2.NextCursor != "buaa-freshman-2026" {
+	if len(p2.Items) != 1 || p2.Items[0].ID != "buaa-freshman-2026" || p2.NextCursor != "" {
 		t.Fatalf("page 2: %+v", p2)
-	}
-	p3 := directoryPage(t, f, user, "?school=buaa&limit=1&cursor="+p2.NextCursor)
-	if len(p3.Items) != 0 || p3.NextCursor != "" {
-		t.Fatalf("page 3: %+v", p3)
 	}
 
 	// Per-group blacklist hides that group; global blacklist returns 403.

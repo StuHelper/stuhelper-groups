@@ -1177,6 +1177,11 @@ export interface components {
             require_student: boolean;
             accept_alumni: boolean;
             accept_temporary: boolean;
+            /**
+             * @description How the caller's current student stage matches this group's rules. This field describes student stage only.
+             * @enum {string}
+             */
+            student_stage_status: "not_required" | "eligible" | "unknown" | "alumni_not_accepted" | "temporary_not_accepted";
             requires_password: boolean;
             /** @description Optional hint describing where to locate the dynamic password when requires_password is true. */
             password_hint?: string;
@@ -1190,7 +1195,7 @@ export interface components {
         };
         DirectoryGroupPage: {
             items: components["schemas"]["DirectoryGroup"][];
-            /** @description Last scanned group ID if another page may exist, or empty when exhausted. */
+            /** @description Last returned group ID if another visible group exists, or empty when exhausted. */
             next_cursor: string;
         };
         BulkItems: {

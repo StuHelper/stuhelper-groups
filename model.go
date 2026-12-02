@@ -256,7 +256,8 @@ type ReadTx interface {
 	GroupCounts([]string) (map[string]GroupCounts, error)
 	OwnerGroups(owner, cursor string, limit int, includeApplicants bool) (Page[ManagedGroup], error)
 	OwnerGroupRecords(owner, cursor string, limit int, includeApplicants bool) (Page[OwnerGroupRecord], error)
-	DirectoryGroups(owner, school, category, cursor string, limit int) ([]DirectoryRecord, error)
+	DirectoryStudentSchools(owner string, query DirectoryQuery, now time.Time, limit int) ([]string, error)
+	DirectoryGroups(owner string, query DirectoryQuery, now time.Time, eligibleSchools []string) (Page[DirectoryRecord], error)
 }
 type Tx interface {
 	ReadTx
