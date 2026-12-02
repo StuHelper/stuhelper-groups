@@ -117,6 +117,23 @@ test('TestLocalArchiveRetentionCanBePausedAndResumed', t => {
   assert.equal(runtime.store.stats(oldMessage.scope, instant).total, 0);
 });
 
+test('TestLocalArchiveCapacityCanBeRemoved', t => {
+  const config = { seeds: [{ platform: 'qq', bot: appId, group: officialGroup }] };
+  const { runtime, change } = fixture(t, config);
+  const maxPages = () => runtime.store.sql('PRAGMA max_page_count').get().max_page_count;
+  const pageSize = runtime.store.sql('PRAGMA page_size').get().page_size;
+  const defaultPages = maxPages();
+  const bytes = 4096 * 1048576;
+  assert.ok(defaultPages * pageSize > bytes);
+
+  runtime.incoming(qqMessage(officialBot()));
+  change({ ...config, capacityMiB: 4096 });
+  assert.equal(maxPages() * pageSize, bytes);
+  change({ ...config, capacityMiB: null });
+  assert.equal(maxPages(), defaultPages);
+  assert.equal(runtime.store.summary().messages, 1);
+});
+
 test('TestLocalGroupEnrollmentAndAdministratorCommands', async t => {
   const { runtime, change } = fixture(t);
   const sent = [];

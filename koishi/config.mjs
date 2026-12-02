@@ -106,10 +106,11 @@ export function parseGroupConfig(raw) {
     }
     model = { endpoint: endpoint.href, name: text(entry.name, 80) };
   }
+  const capacityMiB = config.capacityMiB ?? null;
   return {
     admins, seeds, policies, defaults, model,
     enrollment: { enabled, platforms: new Set(platforms), until },
     retentionDays: config.retentionDays === null ? null : integer(config.retentionDays ?? 30, 1, 365),
-    capacityMiB: integer(config.capacityMiB ?? 4096, 64, 65536),
+    capacityMiB: capacityMiB === null ? null : integer(capacityMiB, 64, 65536),
   };
 }

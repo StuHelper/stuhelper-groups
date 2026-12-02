@@ -44,6 +44,7 @@ export class GroupStore {
     this.statements = new Map();
     try {
       this.db.exec('PRAGMA auto_vacuum=INCREMENTAL; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=250; PRAGMA journal_size_limit=16777216; PRAGMA secure_delete=ON');
+      this.defaultMaxPageCount = this.db.prepare('PRAGMA max_page_count').get().max_page_count;
       const version = this.db.prepare('PRAGMA user_version').get().user_version;
       if (version > 1) throw Error('unsupported local group archive schema');
       this.transaction(() => {
@@ -60,8 +61,11 @@ export class GroupStore {
   }
 
   configureCapacity(mib) {
-    const size = this.db.prepare('PRAGMA page_size').get().page_size;
-    const pages = Math.floor(mib * 1048576 / size);
+    let pages = this.defaultMaxPageCount;
+    if (mib !== null) {
+      const size = this.db.prepare('PRAGMA page_size').get().page_size;
+      pages = Math.floor(mib * 1048576 / size);
+    }
     if (!Number.isSafeInteger(pages) || pages < 1) throw Error('invalid local group archive capacity');
     this.db.exec('PRAGMA max_page_count=' + pages);
   }
