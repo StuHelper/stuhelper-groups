@@ -16,6 +16,9 @@ type CardField struct {
 
 // Facts contains current eligibility, independent binding and card disclosure decisions.
 type Facts struct {
+	// AccountClosed is an explicit lifecycle decision from Profiles. The owner
+	// no longer has an active account, so other fields are not applicable.
+	AccountClosed bool
 	StudentKnown  bool
 	StageKnown    bool
 	OneBotBound   bool

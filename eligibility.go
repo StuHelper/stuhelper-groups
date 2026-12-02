@@ -10,6 +10,7 @@ const (
 	eligible   = "eligible"
 	ineligible = "ineligible"
 	unknown    = "unknown"
+	closed     = "account_closed"
 )
 
 type factKey struct{ owner, school string }
@@ -31,16 +32,6 @@ func (a *eligibilityAssessment) action(value string) {
 // execution-time checks and the user's read-only progress view. No write occurs.
 func (s *Service) assessEligibility(ctx context.Context, tx ReadTx, c GroupConfig, m Member, cache map[factKey]Facts) (eligibilityAssessment, error) {
 	out := assessment()
-	restricted, err := s.restricted(tx, c.ID, m.Owner)
-	if err != nil {
-		return out, err
-	}
-	if restricted {
-		out.state = ineligible
-		out.missing = append(out.missing, "restricted")
-		out.action("contact_group_admin")
-		return out, nil
-	}
 	key := factKey{m.Owner, c.School}
 	facts, found := cache[key]
 	if !found {
@@ -52,6 +43,20 @@ func (s *Service) assessEligibility(ctx context.Context, tx ReadTx, c GroupConfi
 		if cache != nil {
 			cache[key] = facts
 		}
+	}
+	if facts.AccountClosed {
+		out.state = closed
+		return out, nil
+	}
+	restricted, err := s.restricted(tx, c.ID, m.Owner)
+	if err != nil {
+		return out, err
+	}
+	if restricted {
+		out.state = ineligible
+		out.missing = append(out.missing, "restricted")
+		out.action("contact_group_admin")
+		return out, nil
 	}
 	var platform string
 	if s.BotPlatform != nil {
@@ -156,9 +161,9 @@ func (s *Service) canPlay(ctx context.Context, tx Tx, c GroupConfig, m Member) (
 	if !m.Joined || m.State == "removed" {
 		return false, nil
 	}
-	if m.Exempt {
-		blocked, err := s.restricted(tx, c.ID, m.Owner)
-		return !blocked, err
+	result, err := s.assessEligibility(ctx, tx, c, m, nil)
+	if err != nil {
+		return false, err
 	}
-	return s.eligible(ctx, tx, c, m)
+	return result.state == eligible || m.Exempt && result.state != closed && !slices.Contains(result.missing, "restricted"), nil
 }

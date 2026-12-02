@@ -3,6 +3,7 @@ package groups
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"regexp"
 	"strconv"
 	"strings"
@@ -36,6 +37,34 @@ func (s *Service) GroupsForOwner(ctx context.Context, owner account.Principal, c
 		return Page[ManagedGroup]{Items: []ManagedGroup{}}, e
 	}
 	return out, nil
+}
+
+// ContainsMember tells trusted consumers whether the owner has a current,
+// confirmed membership in this group within the specified school.
+func (s *Service) ContainsMember(ctx context.Context, group, school, owner string) (bool, error) {
+	if _, err := account.Parse(owner); err != nil || !valid(group, 128) || !valid(school, 128) || school == "*" {
+		return false, ErrInvalid
+	}
+	var present bool
+	err := s.runRead(ctx, func(tx ReadTx) error {
+		var config GroupConfig
+		if err := tx.Get("config", group, &config); err != nil {
+			return err
+		}
+		if config.School != school {
+			return nil
+		}
+		var member Member
+		if err := tx.Get(bucket(group, "members"), owner, &member); err != nil {
+			return err
+		}
+		present = member.Owner == owner && member.Joined && member.State != "removed"
+		return nil
+	})
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	return present, err
 }
 
 // UpstreamEvent uses the providers' public CloudEvents shape. Preserve source
@@ -138,14 +167,8 @@ func (s *Service) consumeEvent(ctx context.Context, envelope Event, owner string
 			if schools[group.School] {
 				continue
 			}
-			blocked, err := s.restricted(tx, group.ID, owner)
-			if err != nil {
-				return err
-			}
-			if !blocked {
-				keys = append(keys, factKey{owner, group.School})
-				schools[group.School] = true
-			}
+			keys = append(keys, factKey{owner, group.School})
+			schools[group.School] = true
 		}
 		if err := tx.prepareFacts(keys); err != nil {
 			return err

@@ -60,7 +60,6 @@ func (s *Service) MyGroups(ctx context.Context, p account.Principal, cursor stri
 	defer cancel()
 	var generation string
 	var page Page[OwnerGroupRecord]
-	blocked := map[string]bool{}
 	e := s.runRead(call, func(tx ReadTx) error {
 		var err error
 		generation, err = eligibilityGeneration(tx, p.Key())
@@ -72,15 +71,10 @@ func (s *Service) MyGroups(ctx context.Context, p account.Principal, cursor stri
 			return err
 		}
 		for _, record := range page.Items {
-			c, m := record.Config, record.Member
+			m := record.Member
 			if m.Owner != p.Key() || !slices.Contains([]string{"requested", "awaiting_verification", "grace", "extended", "exempt", "restored", "removal_pending"}, m.State) {
 				return ErrUnavailable
 			}
-			isBlocked, err := s.restricted(tx, c.ID, m.Owner)
-			if err != nil {
-				return err
-			}
-			blocked[c.ID] = isBlocked
 		}
 		return nil
 	})
@@ -90,14 +84,14 @@ func (s *Service) MyGroups(ctx context.Context, p account.Principal, cursor stri
 	// Pre-fetch unique school facts outside any database transaction or advisory lock.
 	cache := map[factKey]Facts{}
 	for _, record := range page.Items {
-		if blocked[record.Config.ID] {
-			continue
-		}
 		key := factKey{p.Key(), record.Config.School}
 		if _, exists := cache[key]; !exists {
 			facts, err := s.currentFacts(call, p.Key(), record.Config.School)
 			if err != nil {
 				return Page[MyGroup]{Items: []MyGroup{}}, ErrUnavailable
+			}
+			if facts.AccountClosed {
+				return out, ErrUnauthenticated
 			}
 			cache[key] = facts
 		}

@@ -712,9 +712,6 @@ const (
 type admissionHistory struct{ Admitted, Muted bool }
 
 func (s *Service) admission(ctx context.Context, tx Tx, p account.Principal, c GroupConfig, owner string, trigger admissionTrigger) (Result, error) {
-	return s.admissionWithFacts(ctx, tx, p, c, owner, trigger, nil)
-}
-func (s *Service) admissionWithFacts(ctx context.Context, tx Tx, p account.Principal, c GroupConfig, owner string, trigger admissionTrigger, cache map[factKey]Facts) (Result, error) {
 	out := Result{}
 	if !valid(owner, 2048) {
 		return out, ErrInvalid
@@ -736,6 +733,16 @@ func (s *Service) admissionWithFacts(ctx context.Context, tx Tx, p account.Princ
 			return out, ErrNotFound
 		}
 		m = Member{Owner: owner, State: "requested"}
+	}
+	assessment, e := s.assessEligibility(ctx, tx, c, m, nil)
+	if e != nil {
+		return out, e
+	}
+	if assessment.state == closed {
+		if fresh {
+			return Result{State: "removed"}, nil
+		}
+		return s.endClosedMembership(tx, c.ID, m.Owner)
 	}
 	joinedNow := trigger == joinAdmission && !m.Joined
 	var history admissionHistory
@@ -759,10 +766,6 @@ func (s *Service) admissionWithFacts(ctx context.Context, tx Tx, p account.Princ
 		}
 	}
 	previous := m.State
-	assessment, e := s.assessEligibility(ctx, tx, c, m, cache)
-	if e != nil {
-		return out, e
-	}
 	switch {
 	case m.Exempt:
 		m.State = "exempt"
@@ -833,6 +836,17 @@ func (s *Service) admissionWithFacts(ctx context.Context, tx Tx, p account.Princ
 	out.State = m.State
 	return out, tx.Put(bucket(c.ID, "members"), owner, m)
 }
+func (s *Service) endClosedMembership(tx Tx, group, owner string) (Result, error) {
+	out := Result{State: "removed"}
+	if err := tx.Delete(bucket(group, "admissions"), owner); err != nil {
+		return out, err
+	}
+	if err := s.audit(tx, account.Principal{}, group, "account_closure", owner, out.State); err != nil {
+		return out, err
+	}
+	return out, tx.Put(bucket(group, "members"), owner, Member{Owner: owner, State: out.State})
+}
+
 func (s *Service) random(n int64) (int64, error) {
 	if s.Random != nil {
 		return s.Random(n)

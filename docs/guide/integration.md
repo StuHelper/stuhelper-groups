@@ -52,16 +52,18 @@ type CardField struct {
     Value     string
 }
 
-// Facts contains current eligibility and card disclosure decisions supplied by backend.
-// Bound is true only when all three independent QQ bindings are currently complete.
+// Facts contains current eligibility, independent QQ bindings and card disclosure decisions.
 type Facts struct {
-    StudentKnown bool
-    StageKnown   bool
-    Bound        bool
-    Student      bool
-    Alumni       bool
-    Temporary    bool
-    Fields       map[string]CardField
+    AccountClosed bool
+    StudentKnown  bool
+    StageKnown    bool
+    OneBotBound   bool
+    OfficialBound bool
+    ConnectBound  bool
+    Student       bool
+    Alumni        bool
+    Temporary     bool
+    Fields        map[string]CardField
 }
 
 // FactsProvider is owned by groups; backend implements all provider mappings.
@@ -95,7 +97,7 @@ type IdentityResolver interface {
 
 GroupFacts 的 principal 是 backend 注入的可信服务身份，owner 是 platform account.Key 编码，school 是群当前配置的学校。提供方每次检查服务身份是否有效、是否拥有该学校的资格细分读取权限，以及每个名片字段的披露权限。
 
-verification.Service.Facts 使用 facts.read 检查学校范围。backend 桥接复用这项授权，并按 profiles 和 verification 的披露许可取得字段。返回名片字段白名单内获准的数据。
+verification.Service.Facts 使用 facts.read 检查学校范围。backend 桥接复用这项授权。Profiles 确认账号正在注销或已关闭时返回 AccountClosed，不再读取该账号的其他事实。活跃账号按提供方的披露许可取得获准名片字段。
 
 backend 将 verification 的资格摘要映射到 Facts.StudentKnown 和 Facts.Student，将阶段映射到 Facts.StageKnown、Alumni、Temporary。StageKnown=false 表示没有可用阶段事实，Alumni 和 Temporary 必须同时为 false，不能把未知阶段解释为普通在校生。
 
@@ -117,7 +119,7 @@ ResolveOwner 的 BotIdentity 必须来自经认证的机器人 session。Platfor
 
 ResolveBotIdentity 按 owner 和指定 BotScope 返回当前绑定身份，返回值的 Bot 必须与请求完全一致，UserID 不得为空。官方机器人身份按实例隔离，不把其他机器人实例的身份或 QQ 互联标识替代为目标身份。
 
-两个解析方法只解析指定绑定项，不要求三项全部完成。backend 读取绑定状态后分别检查三项，再设置 Facts.Bound。QQ 互联 connect 不能作为机器人平台；三项绑定不代表同一个 QQ。
+两个解析方法只解析指定绑定项。backend 分别返回 OneBotBound、OfficialBound 和 ConnectBound，并由 BotPlatform 提供实际群路由。启用机器人但未设置路由时，准入等待通道确认。群设置可单独要求 QQ 互联。
 
 backend 在每次接收事件与执行动作前重新解析，并检查当前群配置、动作授权与 owner 一致性。解绑后不得沿用旧身份缓存；解析结果不得把 UserID、群号或机器人 ID 当作权限证明。
 
@@ -142,7 +144,8 @@ backend 实现上述接口，直接导入私有模块并调用它们的公开 Se
 
 | 来源事实 | groups 字段或返回值 | 映射要求 |
 | --- | --- | --- |
-| qq-binding 绑定状态 | Facts.Bound | Complete、OneBot.Bound、Connect.Bound、Official.Bound 同时为真才为 true |
+| profiles 账号状态 | Facts.AccountClosed | 正在处理中或已关闭时为 true |
+| qq-binding 绑定状态 | OneBotBound、OfficialBound、ConnectBound | 分别使用对应绑定状态 |
 | verification.Facts 成功返回的 CampusEligibility | StudentKnown=true、Student=CampusEligibility | 无资格是明确的 false；调用失败返回错误与零值 Facts |
 | verification/profiles 当前学校阶段 | StageKnown、Alumni、Temporary | 没有阶段事实时 StageKnown=false；不按年份推断阶段 |
 | profiles/verification 字段披露决定 | Fields[name].Allowed | 按服务身份、学校与用途逐字段判断 |
@@ -154,7 +157,9 @@ backend 实现上述接口，直接导入私有模块并调用它们的公开 Se
 
 提供方的 invalid_input、无效主体或标识错误映射 ErrInvalid；未登录或服务身份失效映射 ErrUnauthenticated；范围越权映射 ErrForbidden；授权后对象不存在或绑定已撤销映射 ErrNotFound；歧义绑定或事实冲突映射 ErrConflict。
 
-提供方停用、断连、响应无法验证与其他未知错误映射 ErrUnavailable；context.Canceled 和 context.DeadlineExceeded 保留原错误。桥接按具体提供方错误值使用 errors.Is 匹配，不根据错误文本猜测。面向群业务的 Service 将事实依赖失败统一返回 unavailable，并回滚本次写入。
+提供方停用、断连、响应无法验证与其他未知错误映射 ErrUnavailable；context.Canceled 和 context.DeadlineExceeded 保留原错误。桥接按具体提供方错误值使用 errors.Is 匹配，不根据错误文本猜测。面向群业务的 Service 将事实依赖失败统一返回 unavailable。
+
+周期复核保留暂时读不到事实的成员状态，继续处理同页及后续页成员，下一轮从头复核。
 
 groups 的 currentFacts 在资格判断和名片操作前校验自有 Facts，过滤无权披露或未取得的字段，拒绝矛盾阶段与无效字段。它不访问来源模块，也不负责来源 DTO 或错误转换。行为测试只使用本仓库的 FactsProvider 替身。
 
@@ -376,7 +381,7 @@ next_actions 是 Web 动作类别，不是权限令牌。前端按下一步动�
 
 需要读取当前事实时，FactsProvider 缺失、实际依赖调用失败或事实格式矛盾，返回 503 groups_unavailable，不返回已经计算的部分页面。提供方应明确区分绑定缺失和依赖查询失败。
 
-此接口复用入群与执行前检查的资格判定，只读取数据，不执行入群批准、提醒、移出，不写业务查看审计、inbox 或 outbox。实际状态推进仍由 Consume、Sweep 和机器人回执负责。
+此接口复用入群与执行前检查的资格判定，只读取数据，不执行入群批准、提醒、移出，不写业务查看审计、inbox 或 outbox。实际状态推进仍由 Consume、Sweep 和机器人回执负责。确认账号注销时将本人关系终止为 removed，并清除活动准入记录。可信宿主可以调用 ContainsMember 核对指定学校和群的当前已确认成员关系。
 
 SDK 使用 listMyGroups 和 listGroupDirectory 读取本人群列表及公开目录。me 与 directory 为保留路径，新配置不能使用这两个群 ID。
 

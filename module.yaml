@@ -52,6 +52,8 @@ scenario_tests:
     - delivery_membership_test.go#TestConsumeFanoutDeduplicationOldRevisionsAndConcurrency
     - integration_test.go#TestQQAdmissionGraceRestorationExtensionExemptionAndRemoval
   QQ-04:
+    - audit_membership_test.go#TestSweepEndsConfirmedClosedMembership
+    - audit_membership_test.go#TestSweepProgressesDespiteUnavailableMemberFacts
     - delivery_membership_test.go#TestConsumeFailureRollsBackInboxAllGroupsAndOutbox
     - delivery_membership_test.go#TestConsumeApplicantsNoMembershipInvalidAndBoundedFanout
     - integration_test.go#TestQQAdmissionGraceRestorationExtensionExemptionAndRemoval
