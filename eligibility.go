@@ -58,11 +58,7 @@ func (s *Service) assessEligibility(ctx context.Context, tx ReadTx, c GroupConfi
 		out.action("contact_group_admin")
 		return out, nil
 	}
-	var platform string
-	if s.BotPlatform != nil {
-		platform = s.BotPlatform(c.ID)
-	}
-	switch platform {
+	switch s.botPlatform(c.ID) {
 	case "onebot":
 		if !facts.OneBotBound {
 			out.missing = append(out.missing, "qq_onebot")
@@ -125,6 +121,16 @@ func (s *Service) assessEligibility(ctx context.Context, tx ReadTx, c GroupConfi
 		out.state = ineligible
 	}
 	return out, nil
+}
+
+func (s *Service) botPlatform(group string) string {
+	if s.BotPlatform != nil {
+		switch platform := s.BotPlatform(group); platform {
+		case "onebot", "official":
+			return platform
+		}
+	}
+	return ""
 }
 
 // studentStageStatus annotates discoverable groups with the same rules that admission uses.

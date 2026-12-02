@@ -70,14 +70,26 @@ func TestMessageCommandsRequireExecutorBeforeEnqueue(t *testing.T) {
 	if err := f.s.Ingest(ctx, "g", event("executor-check", "qq-bot", "g", "groups.message", 1), g.Message{ID: "example", Owner: user.Key(), Body: "fixture"}); err != nil {
 		t.Fatal(err)
 	}
-	f.s.Bot = nil
-	before := databaseDigest(t, f)
-	for _, cmd := range []g.Command{{Kind: "send", Text: "test"}, {Kind: "forward", Message: "example"}, {Kind: "recall", Message: "example"}} {
-		w := api(t, f, manager, "POST", "/api/v1/groups/g/commands", "no-executor-"+cmd.Kind, cmd)
-		problem(t, w, 422, "groups_disabled")
-	}
-	if after := databaseDigest(t, f); before != after {
-		t.Fatal("unavailable message delivery wrote a receipt, queued an action or changed the database")
+	bot, platform := f.s.Bot, f.s.BotPlatform
+	for _, tc := range []struct {
+		name     string
+		bot      g.Bot
+		platform func(string) string
+	}{
+		{"missing-executor", nil, platform},
+		{"missing-group-route", bot, func(string) string { return "" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f.s.Bot, f.s.BotPlatform = tc.bot, tc.platform
+			before := databaseDigest(t, f)
+			for _, cmd := range []g.Command{{Kind: "send", Text: "test"}, {Kind: "forward", Message: "example"}, {Kind: "recall", Message: "example"}} {
+				w := api(t, f, manager, "POST", "/api/v1/groups/g/commands", tc.name+"-"+cmd.Kind, cmd)
+				problem(t, w, 422, "groups_disabled")
+			}
+			if after := databaseDigest(t, f); before != after {
+				t.Fatal("unavailable message delivery wrote a receipt, queued an action or changed the database")
+			}
+		})
 	}
 }
 

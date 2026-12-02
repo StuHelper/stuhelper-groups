@@ -2,6 +2,7 @@ package groups_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -83,6 +84,7 @@ func TestSweepProgressesDespiteUnavailableMemberFacts(t *testing.T) {
 		present       bool
 	}{
 		{"g", "school", healthy, true},
+		{"g", "*", healthy, true},
 		{"g", "different-school", healthy, false},
 		{"other-group", "school", healthy, false},
 		{"g", "school", owners[20], false},
@@ -91,6 +93,10 @@ func TestSweepProgressesDespiteUnavailableMemberFacts(t *testing.T) {
 		if err != nil || got != tc.present {
 			t.Fatalf("ContainsMember(%q, %q) = %v, %v; want %v", tc.group, tc.school, got, err, tc.present)
 		}
+	}
+
+	if got, err := f.s.ContainsMember(ctx, "*", "school", healthy.Key()); got || !errors.Is(err, g.ErrInvalid) {
+		t.Fatalf("wildcard group was accepted: %v, %v", got, err)
 	}
 
 	dependencyUnavailable := true

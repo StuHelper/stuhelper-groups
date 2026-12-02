@@ -40,9 +40,9 @@ func (s *Service) GroupsForOwner(ctx context.Context, owner account.Principal, c
 }
 
 // ContainsMember tells trusted consumers whether the owner has a current,
-// confirmed membership in this group within the specified school.
+// confirmed membership. It resolves a wildcard school to the group's school.
 func (s *Service) ContainsMember(ctx context.Context, group, school, owner string) (bool, error) {
-	if _, err := account.Parse(owner); err != nil || !valid(group, 128) || !valid(school, 128) || school == "*" {
+	if _, err := account.Parse(owner); err != nil || !valid(group, 128) || group == "*" || !valid(school, 128) {
 		return false, ErrInvalid
 	}
 	var present bool
@@ -51,7 +51,7 @@ func (s *Service) ContainsMember(ctx context.Context, group, school, owner strin
 		if err := tx.Get("config", group, &config); err != nil {
 			return err
 		}
-		if config.School != school {
+		if school != "*" && config.School != school {
 			return nil
 		}
 		var member Member

@@ -256,7 +256,7 @@ func (s *Service) queue(ctx context.Context, tx Tx, p account.Principal, c Group
 	if !c.BotEnabled {
 		return Result{}, NewErrorDetail(ErrDisabled, "bot_disabled", "bot_enabled", 0)
 	}
-	if s.Bot == nil && (cap == "groups.messages.send" || cap == "groups.messages.recall") {
+	if (cap == "groups.messages.send" || cap == "groups.messages.recall") && (s.Bot == nil || s.botPlatform(c.ID) == "") {
 		return Result{}, ErrDisabled
 	}
 	pending, e := tx.PendingActions(c.ID)
