@@ -2,7 +2,6 @@ package groups
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"github.com/StuHelper/stuhelper-platform/account"
 	"slices"
@@ -51,19 +50,7 @@ func validBatchCommand(cmd Command) bool {
 
 type batchInputRecord struct {
 	Digest    string    `json:"digest"`
-	CreatedAt time.Time `json:"created_at,omitempty"`
-}
-
-func decodeBatchDigest(raw json.RawMessage) (string, error) {
-	var rec batchInputRecord
-	if err := json.Unmarshal(raw, &rec); err == nil && rec.Digest != "" {
-		return rec.Digest, nil
-	}
-	var legacy string
-	if err := json.Unmarshal(raw, &legacy); err == nil && legacy != "" {
-		return legacy, nil
-	}
-	return "", ErrInvalid
+	CreatedAt time.Time `json:"created_at"`
 }
 
 func (s *Service) Batch(ctx context.Context, p account.Principal, g, key string, in Bulk) (BulkResult, error) {
@@ -85,28 +72,25 @@ func (s *Service) Batch(ctx context.Context, p account.Principal, g, key string,
 	if in.Preview {
 		return s.previewBatch(ctx, p, g, in)
 	}
+	var batch batchInputRecord
 	err := s.runScoped(ctx, []string{"group:" + g, "batch:" + p.Key() + ":" + g + ":" + key}, func(tx Tx) error {
 		if _, err := s.batchConfig(ctx, tx, p, g, in.Command.Kind); err != nil {
 			return err
 		}
-		var rawPrior json.RawMessage
 		id := hash([]string{p.Key(), g, key})
-		e := tx.Get("batch_inputs", id, &rawPrior)
-		digest := hash(in)
-		if e == nil {
-			prior, err := decodeBatchDigest(rawPrior)
-			if err != nil {
-				return err
-			}
-			if prior != digest {
+		err := tx.Get("batch_inputs", id, &batch)
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
+		now, digest := s.now(), hash(in)
+		if err == nil && receiptIsCurrent(batch.CreatedAt, now, idempotencyWindow) {
+			if batch.Digest != digest {
 				return NewErrorDetail(ErrConflict, "idempotency_mismatch", "", 0)
 			}
 			return nil
 		}
-		if !errors.Is(e, ErrNotFound) {
-			return e
-		}
-		return tx.Put("batch_inputs", id, batchInputRecord{Digest: digest, CreatedAt: s.now()})
+		batch = batchInputRecord{Digest: digest, CreatedAt: now}
+		return tx.Put("batch_inputs", id, batch)
 	})
 	if err != nil {
 		return out, err
@@ -115,7 +99,7 @@ func (s *Service) Batch(ctx context.Context, p account.Principal, g, key string,
 	for _, target := range in.Targets {
 		cmd := in.Command
 		cmd.Target = target
-		outcome, err := s.executeBatchTarget(ctx, p, g, batchChildKey(g, key, target), cmd)
+		outcome, err := s.executeBatchTarget(ctx, p, g, batchChildKey(g, key, target), batch.CreatedAt, cmd)
 		if err != nil {
 			return BulkResult{}, err
 		}
@@ -173,7 +157,7 @@ func (s *Service) Blacklists(ctx context.Context, p account.Principal, key strin
 		groups := slices.Clone(in.Groups)
 		slices.Sort(groups)
 		object := hash(groups)
-		ok, e := replay(tx, p.Key(), "blacklists", object, key, in, &out)
+		ok, e := s.replay(tx, p.Key(), "blacklists", object, key, in, &out)
 		if e != nil || ok {
 			return e
 		}

@@ -105,7 +105,7 @@ func (s *Service) assessEligibility(ctx context.Context, tx ReadTx, c GroupConfi
 		if err != nil && !errors.Is(err, ErrNotFound) {
 			return out, err
 		}
-		needsPassword = !history.Admitted && m.State != "restored"
+		needsPassword = !history.Admitted
 	}
 	if needsPassword {
 		out.missing = append(out.missing, "password")

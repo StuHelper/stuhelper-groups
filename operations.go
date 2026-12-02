@@ -727,7 +727,7 @@ func (s *Service) CleanupIdempotency(ctx context.Context, bucketName, cursor str
 		return "", ErrInvalid
 	}
 	if maxAge <= 0 {
-		maxAge = 24 * time.Hour
+		maxAge = idempotencyWindow
 	}
 	next := ""
 	e := s.run(ctx, func(tx Tx) error {
@@ -735,12 +735,17 @@ func (s *Service) CleanupIdempotency(ctx context.Context, bucketName, cursor str
 		if e != nil {
 			return e
 		}
+		now := s.now()
 		for _, r := range rows {
 			next = r.ID
 			var meta struct {
 				CreatedAt time.Time `json:"created_at"`
 			}
-			if json.Unmarshal(r.Data, &meta) == nil && !meta.CreatedAt.IsZero() && !s.now().Before(meta.CreatedAt.Add(maxAge)) {
+			created := r.CreatedAt
+			if json.Unmarshal(r.Data, &meta) == nil && !meta.CreatedAt.IsZero() {
+				created = meta.CreatedAt
+			}
+			if !receiptIsCurrent(created, now, maxAge) {
 				if e = tx.Delete(bucketName, r.ID); e != nil {
 					return e
 				}

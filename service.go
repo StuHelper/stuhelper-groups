@@ -93,10 +93,16 @@ func (s *Service) audit(tx Tx, p account.Principal, g, kind, target, result stri
 	return tx.Put(bucket(g, "audit"), uuid.NewString(), map[string]any{"actor": actor, "action": kind, "target": target, "result": result, "time": s.now()})
 }
 
+const idempotencyWindow = 24 * time.Hour
+
+func receiptIsCurrent(created, now time.Time, maxAge time.Duration) bool {
+	return !created.IsZero() && now.Before(created.Add(maxAge))
+}
+
 type receipt struct {
 	Digest    string
 	Result    json.RawMessage
-	CreatedAt time.Time `json:"created_at,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 func validKey(v string) bool {
@@ -111,16 +117,12 @@ func validKey(v string) bool {
 	return true
 }
 
-func replay(tx ReadTx, owner, operation, object, key string, input, out any) (bool, error) {
-	hit, err := replayReceipt(tx, hash([]string{owner, operation, object, key}), input, out)
-	if hit || err != nil {
-		return hit, err
-	}
-	// Legacy receipts have only the digest to identify the original operation.
-	return replayReceipt(tx, hash([]string{owner, key}), input, out)
+func (s *Service) replay(tx ReadTx, owner, operation, object, key string, input, out any) (bool, error) {
+	id := hash([]string{owner, operation, object, key})
+	return s.replayReceipt(tx, id, time.Time{}, input, out)
 }
 
-func replayReceipt(tx ReadTx, id string, input, out any) (bool, error) {
+func (s *Service) replayReceipt(tx ReadTx, id string, batchStart time.Time, input, out any) (bool, error) {
 	var r receipt
 	e := tx.Get("receipts", id, &r)
 	if errors.Is(e, ErrNotFound) {
@@ -128,6 +130,9 @@ func replayReceipt(tx ReadTx, id string, input, out any) (bool, error) {
 	}
 	if e != nil {
 		return false, e
+	}
+	if !receiptIsCurrent(r.CreatedAt, s.now(), idempotencyWindow) || r.CreatedAt.Before(batchStart) {
+		return false, nil
 	}
 	if r.Digest != hash(input) {
 		return false, NewErrorDetail(ErrConflict, "idempotency_mismatch", "", 0)
@@ -344,7 +349,7 @@ func (s *Service) Command(ctx context.Context, p account.Principal, g, key strin
 			Group   string
 			Command Command
 		}{g, cmd}
-		ok, e := replay(tx, p.Key(), "command", g, key, input, &out)
+		ok, e := s.replay(tx, p.Key(), "command", g, key, input, &out)
 		if e != nil || ok {
 			return e
 		}
@@ -368,7 +373,7 @@ func (s *Service) executeAnalyze(ctx context.Context, p account.Principal, g, ke
 		if e := s.auth(ctx, p, "groups.read", c); e != nil {
 			return e
 		}
-		ok, e := replay(tx, p.Key(), "command", g, key, input, &out)
+		ok, e := s.replay(tx, p.Key(), "command", g, key, input, &out)
 		if e != nil || ok {
 			replayed = ok
 			return e
@@ -422,7 +427,7 @@ func (s *Service) executeAnalyze(ctx context.Context, p account.Principal, g, ke
 		if e := s.auth(ctx, p, "groups.read", c); e != nil {
 			return e
 		}
-		ok, e := replay(tx, p.Key(), "command", g, key, input, &out)
+		ok, e := s.replay(tx, p.Key(), "command", g, key, input, &out)
 		if e != nil || ok {
 			return e
 		}
@@ -750,10 +755,6 @@ func (s *Service) admission(ctx context.Context, tx Tx, p account.Principal, c G
 		err := tx.Get(bucket(c.ID, "admissions"), owner, &history)
 		if err != nil && !errors.Is(err, ErrNotFound) {
 			return out, err
-		}
-		// Existing restored members were already admitted before this marker existed.
-		if errors.Is(err, ErrNotFound) && m.State == "restored" {
-			history.Admitted = true
 		}
 	}
 	if joinedNow {

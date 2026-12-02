@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"time"
 
 	"github.com/StuHelper/stuhelper-platform/account"
 )
@@ -105,7 +106,7 @@ func (s *Service) batchCommand(ctx context.Context, tx Tx, p account.Principal, 
 	return m, result, err
 }
 
-func (s *Service) executeBatchTarget(ctx context.Context, p account.Principal, group, key string, cmd Command) (batchOutcome, error) {
+func (s *Service) executeBatchTarget(ctx context.Context, p account.Principal, group, key string, batchStart time.Time, cmd Command) (batchOutcome, error) {
 	input := struct {
 		Group   string
 		Command Command
@@ -120,8 +121,11 @@ func (s *Service) executeBatchTarget(ctx context.Context, p account.Principal, g
 		if err != nil {
 			return err
 		}
+		if !receiptIsCurrent(batchStart, s.now(), idempotencyWindow) {
+			return ErrConflict
+		}
 		var saved batchOutcome
-		if hit, err := replayReceipt(tx, id, input, &saved); hit || err != nil {
+		if hit, err := s.replayReceipt(tx, id, batchStart, input, &saved); hit || err != nil {
 			out = saved
 			return err
 		}
@@ -130,12 +134,7 @@ func (s *Service) executeBatchTarget(ctx context.Context, p account.Principal, g
 			return s.saveReceipt(tx, p.Key(), operation, group, key, input, out)
 		}
 
-		// Earlier batches used the same child key and input as a single command.
-		var result Result
-		hit, err := replay(tx, p.Key(), "command", group, key, input, &result)
-		if err == nil && !hit {
-			_, result, err = s.batchCommand(ctx, tx, p, c, cmd)
-		}
+		_, result, err := s.batchCommand(ctx, tx, p, c, cmd)
 		if err != nil {
 			if refusal, known := batchRejection(cmd, err); known {
 				rejected = &refusal

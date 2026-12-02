@@ -17,9 +17,9 @@ updated: 2026-12-02
 7. backend 的共享 relay 监听 groups.OutboxChannel，在启动、重连与通知后调用 PendingOutbox；每 60 秒兜底补读。传入当前退避和人工处理主题，在数据库中排除后再取最多 100 条。
 8. 宿主维护投递退避：5 秒起，指数增加至 1 小时，累计 24 小时转人工。每个主题按返回顺序串行消费，失败后停止该批同主题后续事件，其他主题继续。所有消费者持久提交后调用 ConfirmOutbox。
 9. groups.action.requested 调用 Execute，groups.action.result 调用 Fanout。verification 与 qq-binding 的资格、绑定事件转为 groups.UpstreamEvent 后调用 Consume(ctx, event)，无需宿主逐群扇出。
-10. backend 的维护任务逐群分页调用 Sweep、Recover 和 Cleanup，保存检查点。每页最多 100 条。宿主如需清理频率窗口、幂等收据及历史 outbox，可另行调度 CleanupFrequency、CleanupIdempotency 和 CleanupOutbox。
+10. backend 逐群分页调用 Sweep、Recover、Cleanup 和 CleanupFrequency，保存检查点，每页最多 100 条。宿主启动时和每分钟调度 CleanupIdempotency 及 CleanupOutbox。
 
-Cleanup 删除到期消息。CleanupIdempotency 与 CleanupOutbox 默认清理早于 24 小时截止时间的收据和批量摘要、已确认且未挂起的 outbox。
+Cleanup 删除到期消息，CleanupFrequency 删除过期频率窗口。CleanupIdempotency 每次清理一页已过保留期的收据和批量摘要。CleanupOutbox 默认清理保留满 24 小时、已确认且未挂起的事件。
 
 宿主按原事件 ID 重试人工队列，并对重试入口执行管理授权和审计。Repository.Relay 是独立运行帮助器，使用本地 Failed/Retry 记录，不与共享 relay 同时启用。它最多处理 1000 个排除主题，超限返回 unavailable。
 
@@ -409,9 +409,9 @@ Member 中尚未设置的 deadline、reminder、last_play、muted_until 使用 0
 
 PUT 使用 GroupConfigInput，expected_revision 必填。首次创建传 0，后续传当前配置 revision。服务端在同一事务中比较并递增 revision，过期更新返回 HTTP 409、groups_conflict，不写配置、审计或 outbox。
 
-同一 Idempotency-Key 与相同请求返回原结果，即使当前修订已推进。键相同但内容不同返回 groups_conflict。更新时重新校验操作者当前权限，学校不能通过配置修改迁移。
+同一幂等键在首次写入后 24 小时内可重放相同请求，即使当前修订已推进。键相同但内容不同返回 groups_conflict。期限届满后按新请求处理。批量结果按整批首次写入时间过期，更新时仍校验当前权限。
 
-PUT 省略 password 时保留口令和代数。传入非空口令或空字符串时递增 password_epoch。已确认入群且状态为 restored 的成员保有资格。未入群的申请者需按最新代数重新提交口令。
+PUT 省略 password 时保留口令和代数。传入非空口令或空字符串时递增 password_epoch。已完成准入的成员保留口令资格。未入群的申请者需按最新代数重新提交口令。数据库迁移补记以前已确认入群且处于 restored 状态的准入记录，并用原插入时间规范旧批量摘要。
 
 card_preview 支持在不触发提醒或自动改名片动作的前提下只读预览目标成员预期名片（可通过 text 传入候选模板）并返回 missing_fields。MyGroup 在启用名片检查且缺少模板所需许可字段时返回 missing_card_fields 字段键提示，不携带任何字段值。
 

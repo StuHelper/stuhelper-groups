@@ -2,7 +2,6 @@ package groups_test
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -295,27 +294,5 @@ func TestBatchPreviewReservesAllActionsAndIsolatesFactFailure(t *testing.T) {
 	}
 	if databaseDigest(t, f) != before {
 		t.Fatal("preview persisted changes")
-	}
-}
-
-func TestBatchReplaysEarlierChildKey(t *testing.T) {
-	f := setup(t)
-	key := "legacy-batch"
-	target := user.Key()
-	cmd := g.Command{Kind: "warn", Text: "reason", Target: target}
-	if err := f.s.MemberEvent(ctx, "g", event("joined", "qq-bot", "g", "groups.member_joined", 1), target); err != nil {
-		t.Fatal(err)
-	}
-	raw, err := json.Marshal(target)
-	if err != nil {
-		t.Fatal(err)
-	}
-	oldKey := key + "-" + fmt.Sprintf("%x", sha256.Sum256(raw))[:20]
-	original := command(t, f, manager, oldKey, cmd)
-	before := count(t, f, "g/actions")
-	cmd.Target = ""
-	page, err := f.s.Batch(ctx, manager, "g", key, g.Bulk{Targets: []string{target}, Command: cmd})
-	if err != nil || len(page.Items) != 1 || page.Items[0].Result.ID != original.ID || count(t, f, "g/actions") != before {
-		t.Fatal(page, err)
 	}
 }

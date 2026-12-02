@@ -43,6 +43,7 @@ scenario_tests:
     - integration_test.go#TestQQAdmissionGraceRestorationExtensionExemptionAndRemoval
   QQ-02:
     - password_card_preview_test.go#TestPasswordEpochRotationProtectsJoinedMembersAndResetsUnjoinedApplicants
+    - audit_receipt_test.go#TestGroupMigrationPersistsExistingAdmissionHistory
     - facts_test.go#TestGroupFactsRejectsUnknownContradictoryAndFailedFacts
     - integration_test.go#TestPasswordDoesNotGrantStudentEligibilityAndBlacklistScope
   QQ-03:
@@ -67,7 +68,6 @@ scenario_tests:
     - password_card_preview_test.go#TestSideEffectFreeCardPreviewBraceSafetyAndMyGroupMissingFields
     - card_template_test.go#TestCardTemplateLiteralFieldsAndLimits
     - batch_exemption_test.go#TestUnexemptPendingApplicantAndExistingExtension
-    - batch_exemption_test.go#TestBatchReplaysEarlierChildKey
     - batch_exemption_test.go#TestBatchPreviewReservesAllActionsAndIsolatesFactFailure
     - batch_exemption_test.go#TestBatchDryRunPreviewAccuracyAuthorizationAndLongIdempotencyKey
     - facts_test.go#TestGroupFactsFiltersFieldsAtServiceBoundary
@@ -81,7 +81,9 @@ scenario_tests:
     - batch_results_test.go#TestBatchRollsBackRejectedTargetBeforeSavingReason
     - batch_retry_test.go#TestBatchPreflightAndRetry
     - text_validation_test.go#TestTextValidationAtBoundaries
-    - receipt_scope_test.go#TestReceiptScopeAndLegacyReplay
+    - receipt_scope_test.go#TestReceiptScope
+    - audit_receipt_test.go#TestGroupsCommandReceiptExpiresBeforeMaintenance
+    - audit_receipt_test.go#TestGroupsBatchReceiptWindowIncludesTargetResults
     - unsubscribe_test.go#TestDisableExistingSubscriptionWithSourceGrant
     - rule_labels_test.go#TestRuleLabels
     - collection_contract_test.go#TestConfigurationContractRejectsInvalidSettings
@@ -117,6 +119,7 @@ scenario_tests:
     - audit_admission_test.go#TestMessageCommandsRequireExecutorBeforeEnqueue
     - bot_ingress_test.go#TestBotIngressReplaysLegacyInbox
     - ops_maintenance_test.go#TestPeriodicMaintenanceCleansExpiredReceiptsSentOutboxAndFrequencyWindows
+    - audit_receipt_test.go#TestGroupRetentionNormalizesBatchRecordsAndPrunesUntimedReceipts
     - contract_test.go#TestAPIPrefixMatchesContractRoutesAndGeneratedClient
     - integration_test.go#TestRetentionInboxRollbackAndNoRecallViewAudit
     - bot_ingress_test.go#TestBotIngressObjectStreamsAndRecalledAttachments
