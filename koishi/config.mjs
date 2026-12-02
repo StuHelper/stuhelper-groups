@@ -109,7 +109,7 @@ export function parseGroupConfig(raw) {
   return {
     admins, seeds, policies, defaults, model,
     enrollment: { enabled, platforms: new Set(platforms), until },
-    retentionDays: integer(config.retentionDays ?? 30, 1, 365),
+    retentionDays: config.retentionDays === null ? null : integer(config.retentionDays ?? 30, 1, 365),
     capacityMiB: integer(config.capacityMiB ?? 4096, 64, 65536),
   };
 }

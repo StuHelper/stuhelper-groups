@@ -294,7 +294,9 @@ export function createGroupRuntime(options) {
     }
   }, 5000).unref();
   const cleanup = setInterval(() => {
-    try { store.prune(now(), config.retentionDays); } catch (error) {
+    const days = config.retentionDays;
+    if (days === null) return;
+    try { store.prune(now(), days); } catch (error) {
       log('archive retention failed', codeOf(error) ?? 'unknown');
     }
   }, 60000).unref();

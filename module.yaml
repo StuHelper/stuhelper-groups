@@ -127,6 +127,7 @@ scenario_tests:
     - my_groups_test.go#TestMyGroupsDependencyFailureReturnsNoPartialPage
   QQ-14:
     - koishi/runtime.test.mjs#TestLocalArchiveWhitelistAndDeduplication
+    - koishi/runtime.test.mjs#TestLocalArchiveRetentionCanBePausedAndResumed
     - koishi/runtime.test.mjs#TestLocalGroupEnrollmentAndAdministratorCommands
   QQ-15:
     - koishi/runtime.test.mjs#TestLocalAdvertisingAndChannelActions

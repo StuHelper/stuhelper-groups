@@ -97,6 +97,26 @@ test('TestLocalArchiveWhitelistAndDeduplication', async t => {
   }
 });
 
+test('TestLocalArchiveRetentionCanBePausedAndResumed', t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let current = instant;
+  const input = { seeds: [{ platform: 'qq', bot: appId, group: officialGroup }] };
+  const { runtime, change } = fixture(t, input, { now: () => current });
+  const oldMessage = qqMessage(officialBot());
+  runtime.incoming(oldMessage);
+
+  change({ ...input, retentionDays: null });
+  current += 60 * 86400000;
+  t.mock.timers.tick(60000);
+  assert.equal(runtime.store.summary().messages, 1);
+  assert.equal(runtime.store.stats(oldMessage.scope, instant).total, 1);
+
+  change(input);
+  t.mock.timers.tick(60000);
+  assert.equal(runtime.store.summary().messages, 0);
+  assert.equal(runtime.store.stats(oldMessage.scope, instant).total, 0);
+});
+
 test('TestLocalGroupEnrollmentAndAdministratorCommands', async t => {
   const { runtime, change } = fixture(t);
   const sent = [];
