@@ -1,7 +1,7 @@
 ---
 type: guide
 status: Accepted
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # Groups 装配指南
