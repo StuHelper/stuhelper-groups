@@ -12,6 +12,7 @@ var errPrepareTransaction = errors.New("refresh group transaction inputs")
 
 type observedFacts struct {
 	value      Facts
+	err        error
 	generation string
 }
 
@@ -49,9 +50,9 @@ func (s *Service) runPrepared(ctx context.Context, scopes []string, fn func(*pre
 		for key, gen := range pass.needed {
 			facts, err := s.currentFacts(call, key.owner, key.school)
 			if err != nil {
-				return ErrUnavailable
+				err = ErrUnavailable
 			}
-			cached[key] = observedFacts{facts, gen}
+			cached[key] = observedFacts{value: facts, err: err, generation: gen}
 		}
 	}
 	return call.Err()
@@ -89,7 +90,8 @@ func (s *Service) transactionFacts(ctx context.Context, tx ReadTx, key factKey) 
 		if err := t.prepareFacts([]factKey{key}); err != nil {
 			return Facts{}, err
 		}
-		return t.cached[key].value, nil
+		observed := t.cached[key]
+		return observed.value, observed.err
 	}
 	facts, err := s.currentFacts(ctx, key.owner, key.school)
 	if err != nil {

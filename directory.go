@@ -28,6 +28,7 @@ type DirectoryGroup struct {
 	RequireStudent   bool   `json:"require_student"`
 	AcceptAlumni     bool   `json:"accept_alumni"`
 	AcceptTemporary  bool   `json:"accept_temporary"`
+	StudentStage     string `json:"student_stage_status"`
 	RequiresPassword bool   `json:"requires_password"`
 	PasswordHint     string `json:"password_hint,omitempty"`
 	Joined           bool   `json:"joined"`
@@ -39,18 +40,6 @@ type DirectoryQuery struct {
 	Category string
 	Cursor   string
 	Limit    int
-}
-
-func activeBlacklist(tx ReadTx, group, owner string, now time.Time) (bool, error) {
-	var block Blacklist
-	e := tx.Get(bucket(group, "blacklist"), owner, &block)
-	if errors.Is(e, ErrNotFound) {
-		return false, nil
-	}
-	if e != nil {
-		return false, e
-	}
-	return block.Permanent || now.Before(block.Until), nil
 }
 
 // Directory returns student-facing public cards for discoverable groups. Groups
@@ -73,89 +62,104 @@ func (s *Service) Directory(ctx context.Context, p account.Principal, q Director
 	}
 	call, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	e := s.runRead(call, func(tx ReadTx) error {
-		globallyBlocked, err := activeBlacklist(tx, "*", p.Key(), s.now())
+	if e := s.readDirectory(call, p.Key(), q, &out); e != nil {
+		if !errors.Is(e, ErrForbidden) {
+			e = ErrUnavailable
+		}
+		return Page[DirectoryGroup]{Items: []DirectoryGroup{}}, e
+	}
+	return out, nil
+}
+
+func (s *Service) readDirectory(ctx context.Context, owner string, q DirectoryQuery, out *Page[DirectoryGroup]) error {
+	const maxSchools = 100
+	var schools []string
+	var generation string
+	if err := s.runRead(ctx, func(tx ReadTx) error {
+		var err error
+		generation, err = s.directoryGeneration(tx, owner)
 		if err != nil {
 			return err
 		}
-		if globallyBlocked {
-			return ErrForbidden
+		schools, err = tx.DirectoryStudentSchools(owner, q, s.now(), maxSchools+1)
+		return err
+	}); err != nil {
+		return err
+	}
+	if len(schools) > maxSchools {
+		return ErrUnavailable
+	}
+
+	// Resolve each candidate school once without holding a database connection.
+	factsBySchool := make(map[string]Facts, len(schools))
+	eligibleSchools := make([]string, 0, len(schools))
+	for _, school := range schools {
+		facts, err := s.currentFacts(ctx, owner, school)
+		if err != nil {
+			return ErrUnavailable
 		}
-		rows, err := tx.DirectoryGroups(p.Key(), q.School, q.Category, q.Cursor, q.Limit)
+		if facts.StudentKnown && facts.Student {
+			eligibleSchools = append(eligibleSchools, school)
+			factsBySchool[school] = facts
+		}
+	}
+
+	return s.runRead(ctx, func(tx ReadTx) error {
+		latest, err := s.directoryGeneration(tx, owner)
 		if err != nil {
 			return err
 		}
-		cache := map[factKey]Facts{}
-		for _, record := range rows {
-			c := record.Config
-			out.NextCursor = c.ID
-			blocked, err := activeBlacklist(tx, c.ID, p.Key(), s.now())
+		if generation != latest {
+			return ErrUnavailable
+		}
+		page, err := tx.DirectoryGroups(owner, q, s.now(), eligibleSchools)
+		if err != nil {
+			return err
+		}
+		for _, record := range page.Items {
+			item, err := directoryCard(owner, record, factsBySchool[record.Config.School])
 			if err != nil {
 				return err
-			}
-			if blocked {
-				continue
-			}
-			if c.RequireStudent {
-				key := factKey{p.Key(), c.School}
-				facts, found := cache[key]
-				if !found {
-					facts, err = s.currentFacts(call, p.Key(), c.School)
-					if err != nil {
-						return ErrUnavailable
-					}
-					cache[key] = facts
-				}
-				if !facts.StudentKnown || !facts.Student {
-					continue
-				}
-			}
-			number, err := publicGroupNumber(c.Number)
-			if err != nil {
-				return err
-			}
-			joined := false
-			state := ""
-			if record.Member != nil {
-				if record.Member.Owner != p.Key() || !slices.Contains([]string{"requested", "awaiting_verification", "grace", "extended", "exempt", "restored", "removal_pending"}, record.Member.State) {
-					return ErrUnavailable
-				}
-				joined = record.Member.Joined
-				state = record.Member.State
-			}
-			item := DirectoryGroup{
-				ID:               c.ID,
-				School:           c.School,
-				Name:             c.Name,
-				Number:           number,
-				Category:         c.Category,
-				Description:      c.Description,
-				Mode:             c.Mode,
-				RequireStudent:   c.RequireStudent,
-				AcceptAlumni:     c.AcceptAlumni,
-				AcceptTemporary:  c.AcceptTemporary,
-				RequiresPassword: c.Mode == "password",
-				Joined:           joined,
-				State:            state,
-			}
-			if item.RequiresPassword && c.PasswordHint != "" {
-				item.PasswordHint = c.PasswordHint
 			}
 			out.Items = append(out.Items, item)
 		}
-		if len(rows) < q.Limit {
-			out.NextCursor = ""
-		}
+		out.NextCursor = page.NextCursor
 		return nil
 	})
-	if e != nil {
-		if errors.Is(e, ErrForbidden) {
-			return Page[DirectoryGroup]{Items: []DirectoryGroup{}}, ErrForbidden
-		}
-		if errors.Is(e, ErrInvalid) {
-			return Page[DirectoryGroup]{Items: []DirectoryGroup{}}, ErrInvalid
-		}
-		return Page[DirectoryGroup]{Items: []DirectoryGroup{}}, ErrUnavailable
+}
+
+func (s *Service) directoryGeneration(tx ReadTx, owner string) (string, error) {
+	var block Blacklist
+	err := tx.Get(bucket("*", "blacklist"), owner, &block)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return "", err
 	}
-	return out, nil
+	if block.Permanent || s.now().Before(block.Until) {
+		return "", ErrForbidden
+	}
+	return eligibilityGeneration(tx, owner)
+}
+
+func directoryCard(owner string, record DirectoryRecord, facts Facts) (DirectoryGroup, error) {
+	c := record.Config
+	number, err := publicGroupNumber(c.Number)
+	if err != nil {
+		return DirectoryGroup{}, err
+	}
+	item := DirectoryGroup{
+		ID: c.ID, School: c.School, Name: c.Name, Number: number, Category: c.Category,
+		Description: c.Description, Mode: c.Mode, RequireStudent: c.RequireStudent,
+		AcceptAlumni: c.AcceptAlumni, AcceptTemporary: c.AcceptTemporary,
+		StudentStage: studentStageStatus(c, facts), RequiresPassword: c.Mode == "password",
+	}
+	if item.RequiresPassword {
+		item.PasswordHint = c.PasswordHint
+	}
+	if m := record.Member; m != nil {
+		if m.Owner != owner || !slices.Contains([]string{"requested", "awaiting_verification", "grace", "extended", "exempt", "restored", "removal_pending"}, m.State) {
+			return DirectoryGroup{}, ErrUnavailable
+		}
+		item.Joined, item.State = m.Joined, m.State
+	}
+	return item, nil
 }

@@ -1,16 +1,13 @@
 package groups_test
 
 import (
-	"crypto/sha256"
-	"encoding/json"
 	"errors"
-	"fmt"
 	g "github.com/StuHelper/stuhelper-groups"
 	"github.com/StuHelper/stuhelper-platform/account"
 	"testing"
 )
 
-func TestReceiptScopeAndLegacyReplay(t *testing.T) {
+func TestReceiptScope(t *testing.T) {
 	f := setup(t)
 	root := account.Principal{Issuer: "test", Subject: "root"}
 	key := "same/key"
@@ -34,27 +31,5 @@ func TestReceiptScopeAndLegacyReplay(t *testing.T) {
 	changed.Text = "different"
 	if _, err := f.s.Command(ctx, root, "g", key, changed); !errors.Is(err, g.ErrConflict) {
 		t.Fatal(err)
-	}
-	digest := func(v any) string {
-		b, err := json.Marshal(v)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return fmt.Sprintf("%x", sha256.Sum256(b))
-	}
-	oldID := digest([]string{root.Key(), "old"})
-	input := struct {
-		Group   string
-		Command g.Command
-	}{"g", warn}
-	err := f.r.Transaction(ctx, func(tx g.Tx) error {
-		return tx.Put("receipts", oldID, map[string]any{"Digest": digest(input), "Result": g.Result{ID: "old-action", State: "pending"}})
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	r, err := f.s.Command(ctx, root, "g", "old", warn)
-	if err != nil || r.ID != "old-action" || count(t, f, "g/actions") != 1 {
-		t.Fatal(r, err)
 	}
 }

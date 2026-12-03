@@ -95,7 +95,7 @@ func (s *Service) Configure(ctx context.Context, p account.Principal, key string
 			return NewErrorDetail(ErrConflict, "school_immutable", "school", 0)
 		}
 		// Authorize against current scope before replay, but replay before revision checks.
-		ok, e := replay(tx, p.Key(), "configure", c.ID, key, in, &out)
+		ok, e := s.replay(tx, p.Key(), "configure", c.ID, key, in, &out)
 		if e != nil || ok {
 			return e
 		}

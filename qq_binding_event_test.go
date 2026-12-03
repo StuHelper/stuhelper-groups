@@ -41,7 +41,7 @@ func TestQQBindingActualEnvelopeRecomputeReplayAndOldRevision(t *testing.T) {
 	var bound atomic.Bool
 	f.s.Facts = groupFactsFunc(func(context.Context, account.Principal, string, string) (g.Facts, error) {
 		calls.Add(1)
-		return g.Facts{Bound: bound.Load(), StudentKnown: true, Student: true, StageKnown: true}, nil
+		return g.Facts{OneBotBound: bound.Load(), StudentKnown: true, Student: true, StageKnown: true}, nil
 	})
 	event := qqBindingEnvelope(t)
 	// Concurrent delivery of the actual provider shape must have one effect.

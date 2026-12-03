@@ -231,7 +231,7 @@ func TestConsumeFanoutDeduplicationOldRevisionsAndConcurrency(t *testing.T) {
 	var calls atomic.Int64
 	f.s.Facts = groupFactsFunc(func(context.Context, account.Principal, string, string) (g.Facts, error) {
 		calls.Add(1)
-		return g.Facts{Bound: true, StudentKnown: true, StageKnown: true, Student: false}, nil
+		return g.Facts{OneBotBound: true, StudentKnown: true, StageKnown: true, Student: false}, nil
 	})
 	ev := upstream("changed", "verification", "credential/1", user, 2)
 	var wg sync.WaitGroup
@@ -280,7 +280,7 @@ func TestConsumeFanoutDeduplicationOldRevisionsAndConcurrency(t *testing.T) {
 	}
 	f.s.Facts = groupFactsFunc(func(context.Context, account.Principal, string, string) (g.Facts, error) {
 		calls.Add(1)
-		return g.Facts{Bound: true, StudentKnown: true, StageKnown: true, Student: true}, nil
+		return g.Facts{OneBotBound: true, StudentKnown: true, StageKnown: true, Student: true}, nil
 	})
 	restored := upstream("binding-restored", "qq-binding", "binding/owner", user, 1)
 	if e := f.s.Consume(ctx, restored); e != nil {
@@ -303,7 +303,7 @@ func TestConsumeFailureRollsBackInboxAllGroupsAndOutbox(t *testing.T) {
 		if calls == 2 {
 			return g.Facts{}, g.ErrUnavailable
 		}
-		return g.Facts{Bound: false, StudentKnown: true, StageKnown: true}, nil
+		return g.Facts{OneBotBound: false, StudentKnown: true, StageKnown: true}, nil
 	})
 	ev := upstream("failure", "qq-binding", "binding/owner", user, 1)
 	var before int
@@ -457,7 +457,7 @@ func TestConsumeFetchesFactsOutsideTransaction(t *testing.T) {
 		if err := f.r.Transaction(probe, func(g.Tx) error { return nil }); err != nil {
 			return g.Facts{}, err
 		}
-		return g.Facts{Bound: true, StudentKnown: true, Student: true, StageKnown: true}, nil
+		return g.Facts{OneBotBound: true, StudentKnown: true, Student: true, StageKnown: true}, nil
 	})
 	ev := upstream("prefetch", "verification", "credential/1", user, 1)
 	if err := f.s.Consume(ctx, ev); err != nil || calls != 2 || inboxCount(t, f, ev.ID) != 1 {

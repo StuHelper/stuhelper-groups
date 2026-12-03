@@ -36,6 +36,18 @@ DO $$ BEGIN
   ALTER TABLE groups.records ALTER COLUMN created_at SET DEFAULT clock_timestamp(), ALTER COLUMN created_at SET NOT NULL;
  END IF;
 END $$;
+-- Persist completed admissions before the service starts enforcing admission history.
+INSERT INTO groups.records(bucket,id,data,created_at)
+ SELECT left(bucket,-8)||'/admissions',id,'{"Admitted":true}',created_at
+ FROM groups.records
+ WHERE right(bucket,8)='/members' AND data->>'joined'='true' AND data->>'state'='restored'
+ ON CONFLICT(bucket,id) DO NOTHING;
+
+-- Normalize legacy batch summaries using the insertion time already stored by the repository.
+UPDATE groups.records
+ SET data=jsonb_build_object('digest',data#>>'{}','created_at',created_at)
+ WHERE bucket='batch_inputs' AND jsonb_typeof(data)='string';
+
 CREATE INDEX IF NOT EXISTS groups_records_created_desc ON groups.records(bucket,created_at DESC,id COLLATE "C" DESC);
 CREATE INDEX IF NOT EXISTS groups_members_state ON groups.records(bucket,(data->>'state'),id COLLATE "C") WHERE right(bucket,8)='/members';
 CREATE INDEX IF NOT EXISTS groups_actions_state_kind ON groups.records(bucket,(data->>'state'),(data->'command'->>'kind'),id COLLATE "C") WHERE right(bucket,8)='/actions';

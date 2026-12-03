@@ -57,6 +57,7 @@ type GroupSettings struct {
 	ID               string   `json:"id"`
 	School           string   `json:"school"`
 	Mode             string   `json:"mode"`
+	RequireQQConnect bool     `json:"require_qq_connect"`
 	RequireStudent   bool     `json:"require_student"`
 	AcceptAlumni     bool     `json:"accept_alumni"`
 	AcceptTemporary  bool     `json:"accept_temporary"`
@@ -255,7 +256,8 @@ type ReadTx interface {
 	GroupCounts([]string) (map[string]GroupCounts, error)
 	OwnerGroups(owner, cursor string, limit int, includeApplicants bool) (Page[ManagedGroup], error)
 	OwnerGroupRecords(owner, cursor string, limit int, includeApplicants bool) (Page[OwnerGroupRecord], error)
-	DirectoryGroups(owner, school, category, cursor string, limit int) ([]DirectoryRecord, error)
+	DirectoryStudentSchools(owner string, query DirectoryQuery, now time.Time, limit int) ([]string, error)
+	DirectoryGroups(owner string, query DirectoryQuery, now time.Time, eligibleSchools []string) (Page[DirectoryRecord], error)
 }
 type Tx interface {
 	ReadTx
@@ -278,9 +280,11 @@ type Service struct {
 	Facts            FactsProvider
 	FactsPrincipal   account.Principal
 	Bot              Bot
-	AI               Analyzer
-	Now              func() time.Time
-	Random           func(int64) (int64, error)
+	// BotPlatform uses the host's deployed group routes. An empty result means no route.
+	BotPlatform func(groupID string) string
+	AI          Analyzer
+	Now         func() time.Time
+	Random      func(int64) (int64, error)
 }
 type Page[T any] struct {
 	Items      []T    `json:"items"`

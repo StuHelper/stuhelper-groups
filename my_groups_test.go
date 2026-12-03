@@ -93,7 +93,7 @@ func TestMyGroupsOwnIsolationPaginationAndReadOnly(t *testing.T) {
 			return g.Facts{}, g.ErrForbidden
 		}
 		factCalls.Add(1)
-		return g.Facts{Bound: true, StudentKnown: true, Student: true, StageKnown: true, Fields: map[string]g.CardField{"name": {Allowed: true, Available: true, Value: "private-member-name"}}}, nil
+		return g.Facts{OneBotBound: true, StudentKnown: true, Student: true, StageKnown: true, Fields: map[string]g.CardField{"name": {Allowed: true, Available: true, Value: "private-member-name"}}}, nil
 	})
 	before := databaseDigest(t, f)
 	first := personalPage(t, f, user, "")
@@ -152,14 +152,14 @@ func TestMyGroupsMissingConditionsAndUnknownFacts(t *testing.T) {
 		eligibility               string
 		missing, unknown, actions []string
 	}{
-		{"qq", g.Facts{StudentKnown: true, Student: true, StageKnown: true}, "ineligible", []string{"qq_binding"}, []string{}, []string{"bind_qq"}},
-		{"unverified", g.Facts{Bound: true, StudentKnown: true}, "ineligible", []string{"student_verification"}, []string{}, []string{"verify_student"}},
-		{"unknown-student", g.Facts{Bound: true}, "unknown", []string{}, []string{"student_eligibility"}, []string{"refresh"}},
-		{"unknown-stage", g.Facts{Bound: true, StudentKnown: true, Student: true}, "unknown", []string{}, []string{"student_stage"}, []string{"refresh"}},
-		{"alumni", g.Facts{Bound: true, StudentKnown: true, Student: true, StageKnown: true, Alumni: true}, "ineligible", []string{"alumni_not_accepted"}, []string{}, []string{"contact_group_admin"}},
-		{"temporary", g.Facts{Bound: true, StudentKnown: true, Student: true, StageKnown: true, Temporary: true}, "ineligible", []string{"temporary_not_accepted"}, []string{}, []string{"contact_group_admin"}},
-		{"known-and-unknown", g.Facts{}, "unknown", []string{"qq_binding"}, []string{"student_eligibility"}, []string{"bind_qq", "refresh"}},
-		{"eligible", g.Facts{Bound: true, StudentKnown: true, Student: true, StageKnown: true}, "eligible", []string{}, []string{}, []string{"refresh"}},
+		{"qq", g.Facts{StudentKnown: true, Student: true, StageKnown: true}, "ineligible", []string{"qq_onebot"}, []string{}, []string{"bind_qq_onebot"}},
+		{"unverified", g.Facts{OneBotBound: true, StudentKnown: true}, "ineligible", []string{"student_verification"}, []string{}, []string{"verify_student"}},
+		{"unknown-student", g.Facts{OneBotBound: true}, "unknown", []string{}, []string{"student_eligibility"}, []string{"refresh"}},
+		{"unknown-stage", g.Facts{OneBotBound: true, StudentKnown: true, Student: true}, "unknown", []string{}, []string{"student_stage"}, []string{"refresh"}},
+		{"alumni", g.Facts{OneBotBound: true, StudentKnown: true, Student: true, StageKnown: true, Alumni: true}, "ineligible", []string{"alumni_not_accepted"}, []string{}, []string{"contact_group_admin"}},
+		{"temporary", g.Facts{OneBotBound: true, StudentKnown: true, Student: true, StageKnown: true, Temporary: true}, "ineligible", []string{"temporary_not_accepted"}, []string{}, []string{"contact_group_admin"}},
+		{"known-and-unknown", g.Facts{}, "unknown", []string{"qq_onebot"}, []string{"student_eligibility"}, []string{"bind_qq_onebot", "refresh"}},
+		{"eligible", g.Facts{OneBotBound: true, StudentKnown: true, Student: true, StageKnown: true}, "eligible", []string{}, []string{}, []string{"refresh"}},
 	}
 	for i, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -189,7 +189,7 @@ func TestMyGroupsMissingConditionsAndUnknownFacts(t *testing.T) {
 	c.AcceptAlumni = true
 	putOwned(t, f, c, user, m)
 	f.s.Facts = groupFactsFunc(func(context.Context, account.Principal, string, string) (g.Facts, error) {
-		return g.Facts{Bound: true, StudentKnown: true, Student: true, StageKnown: true, Alumni: true}, nil
+		return g.Facts{OneBotBound: true, StudentKnown: true, Student: true, StageKnown: true, Alumni: true}, nil
 	})
 	if personalPage(t, f, user, "").Items[0].Eligibility != "eligible" {
 		t.Fatal("accepted alumni rejected")
@@ -203,9 +203,9 @@ func TestMyGroupsDependencyFailureReturnsNoPartialPage(t *testing.T) {
 	f.s.Facts = groupFactsFunc(func(context.Context, account.Principal, string, string) (g.Facts, error) {
 		calls++
 		if calls == 2 {
-			return g.Facts{Bound: true, StudentKnown: true, Student: true, StageKnown: true}, errors.New("private-diagnostic")
+			return g.Facts{OneBotBound: true, StudentKnown: true, Student: true, StageKnown: true}, errors.New("private-diagnostic")
 		}
-		return g.Facts{Bound: true, StudentKnown: true, Student: true, StageKnown: true}, nil
+		return g.Facts{OneBotBound: true, StudentKnown: true, Student: true, StageKnown: true}, nil
 	})
 	before := databaseDigest(t, f)
 	w := api(t, f, user, "GET", "/api/v1/groups/me", "", nil)
