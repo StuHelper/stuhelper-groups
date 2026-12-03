@@ -714,7 +714,9 @@ const (
 )
 
 // Stored separately from the public Member response, for this membership only.
-type admissionHistory struct{ Admitted, Muted bool }
+type admissionHistory struct {
+	Admitted, Muted, MutePending bool
+}
 
 func (s *Service) admission(ctx context.Context, tx Tx, p account.Principal, c GroupConfig, owner string, trigger admissionTrigger) (Result, error) {
 	out := Result{}
@@ -762,6 +764,7 @@ func (s *Service) admission(ctx context.Context, tx Tx, p account.Principal, c G
 		m.State = "requested"
 		m.Deadline = time.Time{}
 		m.Reminder = time.Time{}
+		history.MutePending = c.Mode == "muted"
 		if err := tx.Delete(bucket(c.ID, "admissions"), owner); err != nil {
 			return out, err
 		}
@@ -770,10 +773,12 @@ func (s *Service) admission(ctx context.Context, tx Tx, p account.Principal, c G
 	switch {
 	case m.Exempt:
 		m.State = "exempt"
+		history.MutePending = false
 	case assessment.state == eligible:
 		m.State = "restored"
 		m.Deadline = time.Time{}
 		m.Extended = false
+		history.MutePending = false
 		if !m.Joined && previous != "restored" && c.Mode == "before" {
 			if _, e := s.queue(ctx, tx, p, c, Command{Kind: "approve", Target: owner}, "admission"); e != nil {
 				return out, e
@@ -822,12 +827,13 @@ func (s *Service) admission(ctx context.Context, tx Tx, p account.Principal, c G
 			}
 			m.Reminder = s.now()
 		}
-		if joinedNow && c.Mode == "muted" {
+		if history.MutePending && c.Mode == "muted" && m.State != "removal_pending" {
 			if _, e := s.queue(ctx, tx, p, c, Command{Kind: "mute", Target: owner, Seconds: c.GraceSeconds, Text: "admission"}, "admission"); e != nil {
 				return out, e
 			}
 			history.Muted = true
 		}
+		history.MutePending = false
 	}
 	if m.Joined {
 		if err := tx.Put(bucket(c.ID, "admissions"), owner, history); err != nil {

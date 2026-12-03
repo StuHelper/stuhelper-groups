@@ -6,6 +6,67 @@ import (
 	"time"
 )
 
+func TestMutedAdmissionWaitsForDefiniteEligibility(t *testing.T) {
+	f := setup(t)
+	c := config()
+	c.Mode = "muted"
+	if _, err := configureCurrent(t, f, manager, "muted", c); err != nil {
+		t.Fatal(err)
+	}
+	setEligibility := func(known, student bool) {
+		f.facts.mu.Lock()
+		defer f.facts.mu.Unlock()
+		f.facts.value.StudentKnown = known
+		f.facts.value.Student = student
+	}
+	recheck := func() g.Member {
+		t.Helper()
+		if _, err := f.s.Sweep(ctx, "g", ""); err != nil {
+			t.Fatal(err)
+		}
+		m, err := f.s.Progress(ctx, user, "g")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	count := func(kind string) int {
+		t.Helper()
+		n := 0
+		for _, a := range actions(t, f) {
+			if a.Command.Kind == kind {
+				n++
+			}
+		}
+		return n
+	}
+	setEligibility(false, false)
+	if err := f.s.MemberEvent(ctx, "g", event("join", "qq-bot", "g", "groups.member_joined", 1), user.Key()); err != nil {
+		t.Fatal(err)
+	}
+	f.now = f.now.Add(2 * time.Hour)
+	if m := recheck(); !m.Joined || !m.Deadline.IsZero() || len(actions(t, f)) != 0 {
+		t.Fatalf("unknown eligibility started grace or queued an action: member=%+v actions=%+v", m, actions(t, f))
+	}
+
+	setEligibility(true, false)
+	if m := recheck(); m.State != "grace" || !m.Deadline.Equal(f.now.Add(time.Duration(c.GraceSeconds)*time.Second)) ||
+		count("mute") != 1 || count("remind") != 1 {
+		t.Fatalf("known ineligibility did not start initial admission: member=%+v actions=%+v", m, actions(t, f))
+	}
+	if m := recheck(); m.State != "grace" || count("mute") != 1 {
+		t.Fatalf("repeated check queued another mute: member=%+v actions=%+v", m, actions(t, f))
+	}
+	setEligibility(true, true)
+	if m := recheck(); m.State != "restored" || count("unmute") != 1 {
+		t.Fatalf("restoration did not clear the initial mute: member=%+v actions=%+v", m, actions(t, f))
+	}
+	setEligibility(true, false)
+	if m := recheck(); m.State != "grace" || count("mute") != 1 {
+		t.Fatalf("previously admitted member was muted again: member=%+v actions=%+v", m, actions(t, f))
+	}
+}
+
 func TestJoinedAdmissionTransitions(t *testing.T) {
 	f := setup(t)
 	c := config()
