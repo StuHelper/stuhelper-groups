@@ -58,24 +58,16 @@ func (s *Service) assessEligibility(ctx context.Context, tx ReadTx, c GroupConfi
 		out.action("contact_group_admin")
 		return out, nil
 	}
-	switch s.botPlatform(c.ID) {
-	case "onebot":
-		if !facts.OneBotBound {
-			out.missing = append(out.missing, "qq_onebot")
-			out.action("bind_qq_onebot")
-		}
-	case "official":
-		if !facts.OfficialBound {
-			out.missing = append(out.missing, "qq_official")
-			out.action("bind_qq_official")
-		}
-	default:
-		if c.BotEnabled {
-			out.unknown = append(out.unknown, "bot_channel")
-			out.action("refresh")
-		}
+	platform := s.botPlatform(c.ID)
+	if platform == "onebot" && !facts.OneBotBound {
+		out.missing = append(out.missing, "qq_onebot")
+		out.action("bind_qq_onebot")
 	}
-	if c.RequireQQConnect && !facts.ConnectBound {
+	if platform == "" && c.BotEnabled {
+		out.unknown = append(out.unknown, "bot_channel")
+		out.action("refresh")
+	}
+	if (platform == "official" || c.RequireQQConnect) && !facts.ConnectBound {
 		out.missing = append(out.missing, "qq_connect")
 		out.action("bind_qq_connect")
 	}

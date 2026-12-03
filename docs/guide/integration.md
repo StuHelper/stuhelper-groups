@@ -1,7 +1,7 @@
 ---
 type: guide
 status: Accepted
-updated: 2026-12-02
+updated: 2026-12-04
 ---
 
 # Groups 装配指南
@@ -29,7 +29,7 @@ Cleanup 删除到期消息，CleanupFrequency 删除过期频率窗口。Cleanup
 
 ## 外部依赖接口
 
-profiles 提供获准披露的名片字段与当前阶段，verification 提供目标学校的资格事实，qq-binding 提供当前三项绑定与指定机器人身份。backend 调用来源公开接口并将结果转换为 groups 的类型。名片和准入操作所需的事实端口不可用时，返回 `groups_unavailable`。
+profiles 提供获准披露的名片字段与当前阶段，verification 提供目标学校的资格事实，qq-binding 提供当前 QQ 号码核验与 QQ 互联状态，以及指定群的投递地址。backend 调用来源公开接口并将结果转换为 groups 的类型。名片和准入操作所需的事实端口不可用时，返回 `groups_unavailable`。
 
 清单登记 moderation 为可选依赖。举报分析通过宿主注入的 Analyzer 执行，groups 以自身数据校验建议与当前操作授权。群内记录、管理审计、动作和投递归 groups 所有，跨模块读取使用各自的公开端口。
 
@@ -58,7 +58,6 @@ type Facts struct {
     StudentKnown  bool
     StageKnown    bool
     OneBotBound   bool
-    OfficialBound bool
     ConnectBound  bool
     Student       bool
     Alumni        bool
@@ -82,6 +81,7 @@ type BotScope struct {
 type BotIdentity struct {
     Bot    BotScope
     UserID string
+    UnionOpenID string
 }
 
 // IdentityResolver is the backend bot bridge's consumer-owned port. The provider
@@ -89,7 +89,7 @@ type BotIdentity struct {
 // Errors use groups sentinels (errors.Is); unavailable is never a missing binding.
 type IdentityResolver interface {
     ResolveOwner(ctx context.Context, principal account.Principal, identity BotIdentity) (string, error)
-    ResolveBotIdentity(ctx context.Context, principal account.Principal, owner string, bot BotScope) (BotIdentity, error)
+    ResolveBotIdentity(ctx context.Context, principal account.Principal, owner string, bot BotScope, groupOpenID string) (BotIdentity, error)
 }
 ```
 
@@ -115,11 +115,11 @@ FactsProvider 为 nil 时返回 ErrUnavailable；返回 StageKnown=false 且 err
 
 principal 是 backend 注入的可信机器人服务身份。提供方必须每次检查身份、绑定有效状态，以及对 BotScope.Platform 和 BotScope.BotID 的解析权限；这两个方法不对普通浏览器用户直接开放。
 
-ResolveOwner 的 BotIdentity 必须来自经认证的机器人 session。Platform 只能为 onebot 或 official，BotID 标识已登记的机器人实例，UserID 是该实例命名空间内的身份。成功返回唯一、规范编码且当前有效的 owner。
+ResolveOwner 接受经认证的机器人事件。OneBot 用已核验的 QQ 号码查账号。官方机器人用腾讯 `author.union_openid` 在配置的 QQ 互联应用内查当前绑定。
 
-ResolveBotIdentity 按 owner 和指定 BotScope 返回当前绑定身份，返回值的 Bot 必须与请求完全一致，UserID 不得为空。官方机器人身份按实例隔离，不把其他机器人实例的身份或 QQ 互联标识替代为目标身份。
+ResolveBotIdentity 为指定群操作解析投递地址。OneBot 使用经核验的 QQ 号。官方机器人使用已获准群中的 `member_openid`，以当前 QQ 互联绑定修订校验。
 
-两个解析方法只解析指定绑定项。backend 分别返回 OneBotBound、OfficialBound 和 ConnectBound，并由 BotPlatform 提供实际群路由。启用机器人但未设置路由时，准入等待通道确认。群设置可单独要求 QQ 互联。
+backend 分别返回 `OneBotBound` 和 `ConnectBound`。官方机器人群要求 QQ 互联，OneBot 群要求已核验的 QQ 号。群配置可额外要求 QQ 互联。
 
 backend 在每次接收事件与执行动作前重新解析，并检查当前群配置、动作授权与 owner 一致性。解绑后不得沿用旧身份缓存；解析结果不得把 UserID、群号或机器人 ID 当作权限证明。
 
@@ -145,13 +145,13 @@ backend 实现上述接口，直接导入私有模块并调用它们的公开 Se
 | 来源事实 | groups 字段或返回值 | 映射要求 |
 | --- | --- | --- |
 | profiles 账号状态 | Facts.AccountClosed | 正在处理中或已关闭时为 true |
-| qq-binding 绑定状态 | OneBotBound、OfficialBound、ConnectBound | 分别使用对应绑定状态 |
+| qq-binding 绑定状态 | OneBotBound、ConnectBound | 分别使用对应绑定状态 |
 | verification.Facts 成功返回的 CampusEligibility | StudentKnown=true、Student=CampusEligibility | 无资格是明确的 false；调用失败返回错误与零值 Facts |
 | verification/profiles 当前学校阶段 | StageKnown、Alumni、Temporary | 没有阶段事实时 StageKnown=false；不按年份推断阶段 |
 | profiles/verification 字段披露决定 | Fields[name].Allowed | 按服务身份、学校与用途逐字段判断 |
 | 已取得的名片字段 | Fields[name].Available、Value | 未许可或尚未取得时 Value 为空；姓名、学号、性别不得自行推断 |
 | 当前机器人绑定的 owner | ResolveOwner 的字符串结果 | 唯一匹配指定机器人命名空间，编码为 account.Principal.Key() |
-| owner 在指定机器人的当前绑定 | ResolveBotIdentity 的 BotIdentity | Bot 等于请求值，UserID 来自该绑定，不使用其他机器人或 connect 身份替代 |
+| owner 在指定机器人的当前绑定 | ResolveBotIdentity 的 BotIdentity | Bot 等于请求值，UserID 为该路由需要的投递地址 |
 
 资格和阶段只读取目标学校，字段来自授权后的公开方法。任一实际调用失败时，桥接立即返回零值 Facts 与映射后的错误，不保留已经取得的 QQ 或资格部分结果。明确未知的资格或阶段使用对应的 Known=false 表示。
 
@@ -365,7 +365,6 @@ eligibility 为 eligible、ineligible 或 unknown，只说明当前准入条件�
 | missing_conditions | 含义与 next_actions |
 | --- | --- |
 | qq_onebot | 目标群经 OneBot 管理，bind_qq_onebot |
-| qq_official | 目标群经官方机器人管理，bind_qq_official |
 | qq_connect | 群设置要求 QQ 互联，bind_qq_connect |
 | student_verification | 已确认缺少学生资格，verify_student |
 | alumni_not_accepted | 当前群不接受校友，contact_group_admin |
