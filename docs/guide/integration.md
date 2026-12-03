@@ -29,7 +29,7 @@ Cleanup 删除到期消息，CleanupFrequency 删除过期频率窗口。Cleanup
 
 ## 外部依赖接口
 
-profiles 提供获准披露的名片字段与当前阶段，verification 提供目标学校的资格事实，qq-binding 提供当前三项绑定与指定机器人身份。backend 调用来源公开接口并将结果转换为 groups 的类型。名片和准入操作所需的事实端口不可用时，返回 `groups_unavailable`。
+profiles 提供获准披露的名片字段与当前阶段，verification 提供目标学校的资格事实，qq-binding 提供当前 QQ 号码核验与 QQ 互联状态，以及指定群的投递地址。backend 调用来源公开接口并将结果转换为 groups 的类型。名片和准入操作所需的事实端口不可用时，返回 `groups_unavailable`。
 
 清单登记 moderation 为可选依赖。举报分析通过宿主注入的 Analyzer 执行，groups 以自身数据校验建议与当前操作授权。群内记录、管理审计、动作和投递归 groups 所有，跨模块读取使用各自的公开端口。
 
