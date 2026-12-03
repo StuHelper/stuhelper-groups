@@ -22,7 +22,6 @@ type Facts struct {
 	StudentKnown  bool
 	StageKnown    bool
 	OneBotBound   bool
-	OfficialBound bool
 	ConnectBound  bool
 	Student       bool
 	Alumni        bool
@@ -37,15 +36,16 @@ type FactsProvider interface {
 }
 
 // BotScope identifies a registered adapter instance. Platform is onebot or
-// official; connect is never a bot transport or evidence of a shared QQ identity.
+// official. For official QQ, use the cross-application OpenID to identify senders.
 type BotScope struct {
 	Platform string
 	BotID    string
 }
 
 type BotIdentity struct {
-	Bot    BotScope
-	UserID string
+	Bot         BotScope
+	UserID      string
+	UnionOpenID string
 }
 
 // IdentityResolver is the backend bot bridge's consumer-owned port. The provider
@@ -53,5 +53,5 @@ type BotIdentity struct {
 // Errors use groups sentinels (errors.Is); unavailable is never a missing binding.
 type IdentityResolver interface {
 	ResolveOwner(ctx context.Context, principal account.Principal, identity BotIdentity) (string, error)
-	ResolveBotIdentity(ctx context.Context, principal account.Principal, owner string, bot BotScope) (BotIdentity, error)
+	ResolveBotIdentity(ctx context.Context, principal account.Principal, owner string, bot BotScope, groupOpenID string) (BotIdentity, error)
 }

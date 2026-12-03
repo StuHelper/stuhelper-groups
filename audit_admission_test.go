@@ -114,24 +114,30 @@ func TestAdmissionUsesDeployedChannelAndOptionalConnect(t *testing.T) {
 			t.Fatalf("configure %s: %d %s", id, w.Code, w.Body.String())
 		}
 	}
-	f.facts.value.OfficialBound = true
 	f.facts.value.OneBotBound = true
 	f.facts.value.ConnectBound = false
 
 	for _, item := range []struct{ group, state string }{
-		{"g", "restored"}, {"extra", "awaiting_verification"}, {"official", "restored"}, {"unrouted", "awaiting_verification"},
+		{"g", "restored"}, {"extra", "awaiting_verification"}, {"official", "awaiting_verification"}, {"unrouted", "awaiting_verification"},
 	} {
 		result, err := f.s.Command(ctx, user, item.group, "apply-"+item.group, g.Command{Kind: "apply"})
 		if err != nil || result.State != item.state {
 			t.Fatalf("unexpected admission for %s: %+v %v", item.group, result, err)
 		}
 	}
-	// Complete OneBot membership, then remove only the unrelated Official binding.
+	for _, item := range personalPage(t, f, user, "").Items {
+		if item.ID == "official" || item.ID == "extra" {
+			if !slices.Equal(item.MissingConditions, []string{"qq_connect"}) || !slices.Equal(item.NextActions, []string{"bind_qq_connect"}) {
+				t.Fatalf("QQ Connect requirement not reported: %+v", item)
+			}
+		}
+	}
+	// Complete OneBot membership, then add QQ Connect, which is the identity prerequisite for the official route.
 	if err := f.s.MemberEvent(ctx, "g", event("join-onebot", "qq-bot", "g", "groups.member_joined", 1), user.Key()); err != nil {
 		t.Fatal(err)
 	}
 	before := count(t, f, "g/actions")
-	f.facts.value.OfficialBound = false
+	f.facts.value.ConnectBound = true
 	if err := f.s.Consume(ctx, qqBindingEnvelope(t)); err != nil {
 		t.Fatal(err)
 	}
@@ -147,12 +153,12 @@ func TestAdmissionUsesDeployedChannelAndOptionalConnect(t *testing.T) {
 				t.Fatalf("unrelated binding required for OneBot: %+v", item)
 			}
 		case "official":
-			if item.Eligibility != "ineligible" || !slices.Equal(item.MissingConditions, []string{"qq_official"}) || !slices.Equal(item.NextActions, []string{"bind_qq_official"}) {
-				t.Fatalf("official group did not require its own binding: %+v", item)
+			if item.Eligibility != "eligible" || len(item.MissingConditions) != 0 {
+				t.Fatalf("official group did not accept QQ Connect: %+v", item)
 			}
 		case "extra":
-			if item.Eligibility != "ineligible" || !slices.Equal(item.MissingConditions, []string{"qq_connect"}) || !slices.Equal(item.NextActions, []string{"bind_qq_connect"}) {
-				t.Fatalf("QQ Connect requirement not reported: %+v", item)
+			if item.Eligibility != "eligible" || len(item.MissingConditions) != 0 {
+				t.Fatalf("optional QQ Connect requirement was not satisfied: %+v", item)
 			}
 		case "unrouted":
 			if item.Eligibility != "unknown" || !slices.Equal(item.UnknownConditions, []string{"bot_channel"}) {

@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "StuHelper Groups",
-    "version": "0.5.0",
+    "version": "0.6.0",
     "description": "Server-authorized QQ group services. UTC RFC3339 times, durations in seconds. Bot ingress is a trusted server Go interface."
   },
   "servers": [
@@ -4693,7 +4693,6 @@
               "type": "string",
               "enum": [
                 "qq_onebot",
-                "qq_official",
                 "qq_connect",
                 "student_verification",
                 "alumni_not_accepted",
@@ -4726,7 +4725,6 @@
               "type": "string",
               "enum": [
                 "bind_qq_onebot",
-                "bind_qq_official",
                 "bind_qq_connect",
                 "verify_student",
                 "submit_password",

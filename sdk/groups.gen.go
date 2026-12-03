@@ -770,7 +770,6 @@ const (
 	MyGroupMissingConditionsAlumniNotAccepted    MyGroupMissingConditions = "alumni_not_accepted"
 	MyGroupMissingConditionsPassword             MyGroupMissingConditions = "password"
 	MyGroupMissingConditionsQqConnect            MyGroupMissingConditions = "qq_connect"
-	MyGroupMissingConditionsQqOfficial           MyGroupMissingConditions = "qq_official"
 	MyGroupMissingConditionsQqOnebot             MyGroupMissingConditions = "qq_onebot"
 	MyGroupMissingConditionsRestricted           MyGroupMissingConditions = "restricted"
 	MyGroupMissingConditionsStudentVerification  MyGroupMissingConditions = "student_verification"
@@ -785,8 +784,6 @@ func (e MyGroupMissingConditions) Valid() bool {
 	case MyGroupMissingConditionsPassword:
 		return true
 	case MyGroupMissingConditionsQqConnect:
-		return true
-	case MyGroupMissingConditionsQqOfficial:
 		return true
 	case MyGroupMissingConditionsQqOnebot:
 		return true
@@ -804,7 +801,6 @@ func (e MyGroupMissingConditions) Valid() bool {
 // Defines values for MyGroupNextActions.
 const (
 	BindQqConnect     MyGroupNextActions = "bind_qq_connect"
-	BindQqOfficial    MyGroupNextActions = "bind_qq_official"
 	BindQqOnebot      MyGroupNextActions = "bind_qq_onebot"
 	ContactGroupAdmin MyGroupNextActions = "contact_group_admin"
 	Refresh           MyGroupNextActions = "refresh"
@@ -816,8 +812,6 @@ const (
 func (e MyGroupNextActions) Valid() bool {
 	switch e {
 	case BindQqConnect:
-		return true
-	case BindQqOfficial:
 		return true
 	case BindQqOnebot:
 		return true
