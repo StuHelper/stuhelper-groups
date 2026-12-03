@@ -14,16 +14,20 @@ type CardField struct {
 	Value     string
 }
 
-// Facts contains current eligibility and card disclosure decisions supplied by backend.
-// Bound is true only when all three independent QQ bindings are currently complete.
+// Facts contains current eligibility, independent binding and card disclosure decisions.
 type Facts struct {
-	StudentKnown bool
-	StageKnown   bool
-	Bound        bool
-	Student      bool
-	Alumni       bool
-	Temporary    bool
-	Fields       map[string]CardField
+	// AccountClosed is an explicit lifecycle decision from Profiles. The owner
+	// no longer has an active account, so other fields are not applicable.
+	AccountClosed bool
+	StudentKnown  bool
+	StageKnown    bool
+	OneBotBound   bool
+	OfficialBound bool
+	ConnectBound  bool
+	Student       bool
+	Alumni        bool
+	Temporary     bool
+	Fields        map[string]CardField
 }
 
 // FactsProvider is owned by groups; backend implements all provider mappings.

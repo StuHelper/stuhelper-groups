@@ -127,7 +127,7 @@ func TestSideEffectFreeCardPreviewBraceSafetyAndMyGroupMissingFields(t *testing.
 	// Member has name, gender=male, and nickname containing braces & "{separator}", while department and student_id are undisclosed.
 	f.s.Facts = groupFactsFunc(func(context.Context, account.Principal, string, string) (g.Facts, error) {
 		return g.Facts{
-			Bound: true, StudentKnown: true, Student: true, StageKnown: true,
+			OneBotBound: true, StudentKnown: true, Student: true, StageKnown: true,
 			Fields: map[string]g.CardField{
 				"name":       {Allowed: true, Available: true, Value: "李四"},
 				"gender":     {Allowed: true, Available: true, Value: "male"},

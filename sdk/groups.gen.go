@@ -378,6 +378,33 @@ func (e DirectoryGroupState) Valid() bool {
 	}
 }
 
+// Defines values for DirectoryGroupStudentStageStatus.
+const (
+	DirectoryGroupStudentStageStatusAlumniNotAccepted    DirectoryGroupStudentStageStatus = "alumni_not_accepted"
+	DirectoryGroupStudentStageStatusEligible             DirectoryGroupStudentStageStatus = "eligible"
+	DirectoryGroupStudentStageStatusNotRequired          DirectoryGroupStudentStageStatus = "not_required"
+	DirectoryGroupStudentStageStatusTemporaryNotAccepted DirectoryGroupStudentStageStatus = "temporary_not_accepted"
+	DirectoryGroupStudentStageStatusUnknown              DirectoryGroupStudentStageStatus = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the DirectoryGroupStudentStageStatus enum.
+func (e DirectoryGroupStudentStageStatus) Valid() bool {
+	switch e {
+	case DirectoryGroupStudentStageStatusAlumniNotAccepted:
+		return true
+	case DirectoryGroupStudentStageStatusEligible:
+		return true
+	case DirectoryGroupStudentStageStatusNotRequired:
+		return true
+	case DirectoryGroupStudentStageStatusTemporaryNotAccepted:
+		return true
+	case DirectoryGroupStudentStageStatusUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExemptBatchCommandKind.
 const (
 	ExemptBatchCommandKindExempt ExemptBatchCommandKind = "exempt"
@@ -742,7 +769,9 @@ func (e MyGroupMissingCardFields) Valid() bool {
 const (
 	MyGroupMissingConditionsAlumniNotAccepted    MyGroupMissingConditions = "alumni_not_accepted"
 	MyGroupMissingConditionsPassword             MyGroupMissingConditions = "password"
-	MyGroupMissingConditionsQqBinding            MyGroupMissingConditions = "qq_binding"
+	MyGroupMissingConditionsQqConnect            MyGroupMissingConditions = "qq_connect"
+	MyGroupMissingConditionsQqOfficial           MyGroupMissingConditions = "qq_official"
+	MyGroupMissingConditionsQqOnebot             MyGroupMissingConditions = "qq_onebot"
 	MyGroupMissingConditionsRestricted           MyGroupMissingConditions = "restricted"
 	MyGroupMissingConditionsStudentVerification  MyGroupMissingConditions = "student_verification"
 	MyGroupMissingConditionsTemporaryNotAccepted MyGroupMissingConditions = "temporary_not_accepted"
@@ -755,7 +784,11 @@ func (e MyGroupMissingConditions) Valid() bool {
 		return true
 	case MyGroupMissingConditionsPassword:
 		return true
-	case MyGroupMissingConditionsQqBinding:
+	case MyGroupMissingConditionsQqConnect:
+		return true
+	case MyGroupMissingConditionsQqOfficial:
+		return true
+	case MyGroupMissingConditionsQqOnebot:
 		return true
 	case MyGroupMissingConditionsRestricted:
 		return true
@@ -770,7 +803,9 @@ func (e MyGroupMissingConditions) Valid() bool {
 
 // Defines values for MyGroupNextActions.
 const (
-	BindQq            MyGroupNextActions = "bind_qq"
+	BindQqConnect     MyGroupNextActions = "bind_qq_connect"
+	BindQqOfficial    MyGroupNextActions = "bind_qq_official"
+	BindQqOnebot      MyGroupNextActions = "bind_qq_onebot"
 	ContactGroupAdmin MyGroupNextActions = "contact_group_admin"
 	Refresh           MyGroupNextActions = "refresh"
 	SubmitPassword    MyGroupNextActions = "submit_password"
@@ -780,7 +815,11 @@ const (
 // Valid indicates whether the value is a known member of the MyGroupNextActions enum.
 func (e MyGroupNextActions) Valid() bool {
 	switch e {
-	case BindQq:
+	case BindQqConnect:
+		return true
+	case BindQqOfficial:
+		return true
+	case BindQqOnebot:
 		return true
 	case ContactGroupAdmin:
 		return true
@@ -830,6 +869,7 @@ func (e MyGroupState) Valid() bool {
 
 // Defines values for MyGroupUnknownConditions.
 const (
+	BotChannel         MyGroupUnknownConditions = "bot_channel"
 	StudentEligibility MyGroupUnknownConditions = "student_eligibility"
 	StudentStage       MyGroupUnknownConditions = "student_stage"
 )
@@ -837,6 +877,8 @@ const (
 // Valid indicates whether the value is a known member of the MyGroupUnknownConditions enum.
 func (e MyGroupUnknownConditions) Valid() bool {
 	switch e {
+	case BotChannel:
+		return true
 	case StudentEligibility:
 		return true
 	case StudentStage:
@@ -1807,6 +1849,9 @@ type DirectoryGroup struct {
 
 	// State Caller's own active membership or application state, or empty when none.
 	State DirectoryGroupState `json:"state"`
+
+	// StudentStageStatus How the caller's current student stage matches this group's rules. This field describes student stage only.
+	StudentStageStatus DirectoryGroupStudentStageStatus `json:"student_stage_status"`
 }
 
 // DirectoryGroupCategory defines model for DirectoryGroup.Category.
@@ -1818,11 +1863,14 @@ type DirectoryGroupMode string
 // DirectoryGroupState Caller's own active membership or application state, or empty when none.
 type DirectoryGroupState string
 
+// DirectoryGroupStudentStageStatus How the caller's current student stage matches this group's rules. This field describes student stage only.
+type DirectoryGroupStudentStageStatus string
+
 // DirectoryGroupPage defines model for DirectoryGroupPage.
 type DirectoryGroupPage struct {
 	Items []DirectoryGroup `json:"items"`
 
-	// NextCursor Last scanned group ID if another page may exist, or empty when exhausted.
+	// NextCursor Last returned group ID if another visible group exists, or empty when exhausted.
 	NextCursor string `json:"next_cursor"`
 }
 
@@ -1916,13 +1964,16 @@ type GroupConfig struct {
 	Number string `json:"number"`
 
 	// PasswordEpoch Monotonic generation counter incremented whenever the dynamic password is set, rotated or cleared.
-	PasswordEpoch    *int64 `json:"password_epoch,omitempty"`
-	PasswordHint     string `json:"password_hint"`
-	PasswordSet      bool   `json:"password_set"`
-	Pity             int64  `json:"pity"`
-	RemindCard       bool   `json:"remind_card"`
-	ReminderSeconds  int64  `json:"reminder_seconds"`
-	RepeatThreshold  int64  `json:"repeat_threshold"`
+	PasswordEpoch   *int64 `json:"password_epoch,omitempty"`
+	PasswordHint    string `json:"password_hint"`
+	PasswordSet     bool   `json:"password_set"`
+	Pity            int64  `json:"pity"`
+	RemindCard      bool   `json:"remind_card"`
+	ReminderSeconds int64  `json:"reminder_seconds"`
+	RepeatThreshold int64  `json:"repeat_threshold"`
+
+	// RequireQqConnect Require QQ Connect in addition to the deployed bot channel binding.
+	RequireQqConnect bool   `json:"require_qq_connect"`
 	RequireStudent   bool   `json:"require_student"`
 	RetentionSeconds int64  `json:"retention_seconds"`
 	Revision         int64  `json:"revision"`
@@ -1982,17 +2033,20 @@ type GroupConfigInput struct {
 	Password *string `json:"password,omitempty"`
 
 	// PasswordHint Optional hint telling applicants where to obtain the dynamic password.
-	PasswordHint     *string `json:"password_hint,omitempty"`
-	Pity             int64   `json:"pity"`
-	RemindCard       bool    `json:"remind_card"`
-	ReminderSeconds  int64   `json:"reminder_seconds"`
-	RepeatThreshold  int64   `json:"repeat_threshold"`
-	RequireStudent   bool    `json:"require_student"`
-	RetentionSeconds int64   `json:"retention_seconds"`
-	RulesTemplate    string  `json:"rules_template"`
-	School           string  `json:"school"`
-	WarningLimit     int64   `json:"warning_limit"`
-	Welcome          string  `json:"welcome"`
+	PasswordHint    *string `json:"password_hint,omitempty"`
+	Pity            int64   `json:"pity"`
+	RemindCard      bool    `json:"remind_card"`
+	ReminderSeconds int64   `json:"reminder_seconds"`
+	RepeatThreshold int64   `json:"repeat_threshold"`
+
+	// RequireQqConnect Require QQ Connect in addition to the deployed bot channel binding.
+	RequireQqConnect bool   `json:"require_qq_connect"`
+	RequireStudent   bool   `json:"require_student"`
+	RetentionSeconds int64  `json:"retention_seconds"`
+	RulesTemplate    string `json:"rules_template"`
+	School           string `json:"school"`
+	WarningLimit     int64  `json:"warning_limit"`
+	Welcome          string `json:"welcome"`
 }
 
 // GroupConfigInputAutoActions defines model for GroupConfigInput.AutoActions.
@@ -2180,7 +2234,7 @@ type MyGroup struct {
 	// State Stored processing state for this authenticated user; removed memberships are excluded.
 	State MyGroupState `json:"state"`
 
-	// UnknownConditions Required facts whose provider explicitly reported unknown. A provider failure instead returns HTTP 503 with no partial page.
+	// UnknownConditions Facts required for admission that are not yet known, including an unconfigured channel for a bot-enabled group. A provider failure instead returns HTTP 503.
 	UnknownConditions []MyGroupUnknownConditions `json:"unknown_conditions"`
 }
 

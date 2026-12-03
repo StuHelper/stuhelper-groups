@@ -158,7 +158,7 @@ func TestSweepPreFetchesFactsOutsideLockAndMultiGroupLocksNeverDeadlock(t *testi
 			}
 			<-releaseFacts
 		}
-		return g.Facts{Bound: true, StudentKnown: true, Student: true, StageKnown: true}, nil
+		return g.Facts{OneBotBound: true, StudentKnown: true, Student: true, StageKnown: true}, nil
 	})
 
 	sweepDone := make(chan error, 1)
@@ -232,7 +232,7 @@ func TestSweepDiscardsFactsFetchedBeforeRevocation(t *testing.T) {
 			case <-call.Done():
 				return g.Facts{}, call.Err()
 			}
-			return g.Facts{Bound: true, StudentKnown: true, Student: true, StageKnown: true}, nil
+			return g.Facts{OneBotBound: true, StudentKnown: true, Student: true, StageKnown: true}, nil
 		}
 		return g.Facts{StudentKnown: true, StageKnown: true}, nil
 	})

@@ -1,5 +1,5 @@
 id: groups
-version: 0.4.0
+version: 0.5.0
 kind: module
 api: 1
 critical: false
@@ -31,7 +31,9 @@ scenario_tests:
     - accountquery/query_test.go#TestAccountQueryAuthorizationAndFailures
     - postgres/account_query_test.go#TestAccountQueryScopePaginationAndRuntime
   QQ-01:
+    - admission_transition_test.go#TestMutedAdmissionWaitsForDefiniteEligibility
     - admission_transition_test.go#TestJoinedAdmissionTransitions
+    - audit_directory_test.go#TestDirectoryPaginatesVisibleGroupsAndDisclosesStageRules
     - directory_test.go#TestGroupDirectoryDiscoveryFilteringVisibilityAndPasswordHint
     - directory_test.go#TestGroupDirectoryValidationSDKAndFailureBoundaries
     - delivery_membership_test.go#TestGroupsForOwnerPaginationAndBounds
@@ -42,6 +44,7 @@ scenario_tests:
     - integration_test.go#TestQQAdmissionGraceRestorationExtensionExemptionAndRemoval
   QQ-02:
     - password_card_preview_test.go#TestPasswordEpochRotationProtectsJoinedMembersAndResetsUnjoinedApplicants
+    - audit_receipt_test.go#TestGroupMigrationPersistsExistingAdmissionHistory
     - facts_test.go#TestGroupFactsRejectsUnknownContradictoryAndFailedFacts
     - integration_test.go#TestPasswordDoesNotGrantStudentEligibilityAndBlacklistScope
   QQ-03:
@@ -51,6 +54,8 @@ scenario_tests:
     - delivery_membership_test.go#TestConsumeFanoutDeduplicationOldRevisionsAndConcurrency
     - integration_test.go#TestQQAdmissionGraceRestorationExtensionExemptionAndRemoval
   QQ-04:
+    - audit_membership_test.go#TestSweepEndsConfirmedClosedMembership
+    - audit_membership_test.go#TestSweepProgressesDespiteUnavailableMemberFacts
     - delivery_membership_test.go#TestConsumeFailureRollsBackInboxAllGroupsAndOutbox
     - delivery_membership_test.go#TestConsumeApplicantsNoMembershipInvalidAndBoundedFanout
     - integration_test.go#TestQQAdmissionGraceRestorationExtensionExemptionAndRemoval
@@ -64,7 +69,6 @@ scenario_tests:
     - password_card_preview_test.go#TestSideEffectFreeCardPreviewBraceSafetyAndMyGroupMissingFields
     - card_template_test.go#TestCardTemplateLiteralFieldsAndLimits
     - batch_exemption_test.go#TestUnexemptPendingApplicantAndExistingExtension
-    - batch_exemption_test.go#TestBatchReplaysEarlierChildKey
     - batch_exemption_test.go#TestBatchPreviewReservesAllActionsAndIsolatesFactFailure
     - batch_exemption_test.go#TestBatchDryRunPreviewAccuracyAuthorizationAndLongIdempotencyKey
     - facts_test.go#TestGroupFactsFiltersFieldsAtServiceBoundary
@@ -78,7 +82,9 @@ scenario_tests:
     - batch_results_test.go#TestBatchRollsBackRejectedTargetBeforeSavingReason
     - batch_retry_test.go#TestBatchPreflightAndRetry
     - text_validation_test.go#TestTextValidationAtBoundaries
-    - receipt_scope_test.go#TestReceiptScopeAndLegacyReplay
+    - receipt_scope_test.go#TestReceiptScope
+    - audit_receipt_test.go#TestGroupsCommandReceiptExpiresBeforeMaintenance
+    - audit_receipt_test.go#TestGroupsBatchReceiptWindowIncludesTargetResults
     - unsubscribe_test.go#TestDisableExistingSubscriptionWithSourceGrant
     - rule_labels_test.go#TestRuleLabels
     - collection_contract_test.go#TestConfigurationContractRejectsInvalidSettings
@@ -111,8 +117,10 @@ scenario_tests:
     - concurrency_test.go#TestReadOnlyLockFreePreFetchAndCrossGroupIsolation
     - integration_test.go#TestAISuggestionsRequireEnabledActionsAndCurrentAuthorization
   QQ-10:
+    - audit_admission_test.go#TestMessageCommandsRequireExecutorBeforeEnqueue
     - bot_ingress_test.go#TestBotIngressReplaysLegacyInbox
     - ops_maintenance_test.go#TestPeriodicMaintenanceCleansExpiredReceiptsSentOutboxAndFrequencyWindows
+    - audit_receipt_test.go#TestGroupRetentionNormalizesBatchRecordsAndPrunesUntimedReceipts
     - contract_test.go#TestAPIPrefixMatchesContractRoutesAndGeneratedClient
     - integration_test.go#TestRetentionInboxRollbackAndNoRecallViewAudit
     - bot_ingress_test.go#TestBotIngressObjectStreamsAndRecalledAttachments
@@ -123,8 +131,11 @@ scenario_tests:
     - my_groups_test.go#TestMyGroupsGeneratedClientAndRouteReservation
     - relationship_cursor_test.go#TestGroupRelationshipCursorCountsUnicodeCodePoints
   QQ-12:
+    - audit_admission_test.go#TestUnknownStagePausesAdmissionSanctions
     - my_groups_test.go#TestMyGroupsMissingConditionsAndUnknownFacts
     - my_groups_test.go#TestMyGroupsDependencyFailureReturnsNoPartialPage
+  QQ-13:
+    - audit_admission_test.go#TestAdmissionUsesDeployedChannelAndOptionalConnect
   MP-07:
     - observability_pagination_test.go#TestTraceParentPropagationAcrossHTTPOutboxBotFanoutAndUpstream
   BE-01:

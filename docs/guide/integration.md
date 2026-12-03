@@ -1,7 +1,7 @@
 ---
 type: guide
 status: Accepted
-updated: 2026-11-22
+updated: 2026-12-02
 ---
 
 # Groups 装配指南
@@ -17,9 +17,9 @@ updated: 2026-11-22
 7. backend 的共享 relay 监听 groups.OutboxChannel，在启动、重连与通知后调用 PendingOutbox；每 60 秒兜底补读。传入当前退避和人工处理主题，在数据库中排除后再取最多 100 条。
 8. 宿主维护投递退避：5 秒起，指数增加至 1 小时，累计 24 小时转人工。每个主题按返回顺序串行消费，失败后停止该批同主题后续事件，其他主题继续。所有消费者持久提交后调用 ConfirmOutbox。
 9. groups.action.requested 调用 Execute，groups.action.result 调用 Fanout。verification 与 qq-binding 的资格、绑定事件转为 groups.UpstreamEvent 后调用 Consume(ctx, event)，无需宿主逐群扇出。
-10. backend 的维护任务逐群分页调用 Sweep、Recover 和 Cleanup，保存检查点。每页最多 100 条。宿主如需清理频率窗口、幂等收据及历史 outbox，可另行调度 CleanupFrequency、CleanupIdempotency 和 CleanupOutbox。
+10. backend 逐群分页调用 Sweep、Recover、Cleanup 和 CleanupFrequency，保存检查点，每页最多 100 条。宿主启动时和每分钟调度 CleanupIdempotency 及 CleanupOutbox。
 
-Cleanup 删除到期消息。CleanupIdempotency 与 CleanupOutbox 默认清理早于 24 小时截止时间的收据和批量摘要、已确认且未挂起的 outbox。
+Cleanup 删除到期消息，CleanupFrequency 删除过期频率窗口。CleanupIdempotency 每次清理一页已过保留期的收据和批量摘要。CleanupOutbox 默认清理保留满 24 小时、已确认且未挂起的事件。
 
 宿主按原事件 ID 重试人工队列，并对重试入口执行管理授权和审计。Repository.Relay 是独立运行帮助器，使用本地 Failed/Retry 记录，不与共享 relay 同时启用。它最多处理 1000 个排除主题，超限返回 unavailable。
 
@@ -52,16 +52,18 @@ type CardField struct {
     Value     string
 }
 
-// Facts contains current eligibility and card disclosure decisions supplied by backend.
-// Bound is true only when all three independent QQ bindings are currently complete.
+// Facts contains current eligibility, independent QQ bindings and card disclosure decisions.
 type Facts struct {
-    StudentKnown bool
-    StageKnown   bool
-    Bound        bool
-    Student      bool
-    Alumni       bool
-    Temporary    bool
-    Fields       map[string]CardField
+    AccountClosed bool
+    StudentKnown  bool
+    StageKnown    bool
+    OneBotBound   bool
+    OfficialBound bool
+    ConnectBound  bool
+    Student       bool
+    Alumni        bool
+    Temporary     bool
+    Fields        map[string]CardField
 }
 
 // FactsProvider is owned by groups; backend implements all provider mappings.
@@ -95,7 +97,7 @@ type IdentityResolver interface {
 
 GroupFacts 的 principal 是 backend 注入的可信服务身份，owner 是 platform account.Key 编码，school 是群当前配置的学校。提供方每次检查服务身份是否有效、是否拥有该学校的资格细分读取权限，以及每个名片字段的披露权限。
 
-verification.Service.Facts 使用 facts.read 检查学校范围。backend 桥接复用这项授权，并按 profiles 和 verification 的披露许可取得字段。返回名片字段白名单内获准的数据。
+verification.Service.Facts 使用 facts.read 检查学校范围。backend 桥接复用这项授权。Profiles 确认账号正在注销或已关闭时返回 AccountClosed，不再读取该账号的其他事实。活跃账号按提供方的披露许可取得获准名片字段。
 
 backend 将 verification 的资格摘要映射到 Facts.StudentKnown 和 Facts.Student，将阶段映射到 Facts.StageKnown、Alumni、Temporary。StageKnown=false 表示没有可用阶段事实，Alumni 和 Temporary 必须同时为 false，不能把未知阶段解释为普通在校生。
 
@@ -117,7 +119,7 @@ ResolveOwner 的 BotIdentity 必须来自经认证的机器人 session。Platfor
 
 ResolveBotIdentity 按 owner 和指定 BotScope 返回当前绑定身份，返回值的 Bot 必须与请求完全一致，UserID 不得为空。官方机器人身份按实例隔离，不把其他机器人实例的身份或 QQ 互联标识替代为目标身份。
 
-两个解析方法只解析指定绑定项，不要求三项全部完成。backend 读取绑定状态后分别检查三项，再设置 Facts.Bound。QQ 互联 connect 不能作为机器人平台；三项绑定不代表同一个 QQ。
+两个解析方法只解析指定绑定项。backend 分别返回 OneBotBound、OfficialBound 和 ConnectBound，并由 BotPlatform 提供实际群路由。启用机器人但未设置路由时，准入等待通道确认。群设置可单独要求 QQ 互联。
 
 backend 在每次接收事件与执行动作前重新解析，并检查当前群配置、动作授权与 owner 一致性。解绑后不得沿用旧身份缓存；解析结果不得把 UserID、群号或机器人 ID 当作权限证明。
 
@@ -142,7 +144,8 @@ backend 实现上述接口，直接导入私有模块并调用它们的公开 Se
 
 | 来源事实 | groups 字段或返回值 | 映射要求 |
 | --- | --- | --- |
-| qq-binding 绑定状态 | Facts.Bound | Complete、OneBot.Bound、Connect.Bound、Official.Bound 同时为真才为 true |
+| profiles 账号状态 | Facts.AccountClosed | 正在处理中或已关闭时为 true |
+| qq-binding 绑定状态 | OneBotBound、OfficialBound、ConnectBound | 分别使用对应绑定状态 |
 | verification.Facts 成功返回的 CampusEligibility | StudentKnown=true、Student=CampusEligibility | 无资格是明确的 false；调用失败返回错误与零值 Facts |
 | verification/profiles 当前学校阶段 | StageKnown、Alumni、Temporary | 没有阶段事实时 StageKnown=false；不按年份推断阶段 |
 | profiles/verification 字段披露决定 | Fields[name].Allowed | 按服务身份、学校与用途逐字段判断 |
@@ -154,7 +157,9 @@ backend 实现上述接口，直接导入私有模块并调用它们的公开 Se
 
 提供方的 invalid_input、无效主体或标识错误映射 ErrInvalid；未登录或服务身份失效映射 ErrUnauthenticated；范围越权映射 ErrForbidden；授权后对象不存在或绑定已撤销映射 ErrNotFound；歧义绑定或事实冲突映射 ErrConflict。
 
-提供方停用、断连、响应无法验证与其他未知错误映射 ErrUnavailable；context.Canceled 和 context.DeadlineExceeded 保留原错误。桥接按具体提供方错误值使用 errors.Is 匹配，不根据错误文本猜测。面向群业务的 Service 将事实依赖失败统一返回 unavailable，并回滚本次写入。
+提供方停用、断连、响应无法验证与其他未知错误映射 ErrUnavailable；context.Canceled 和 context.DeadlineExceeded 保留原错误。桥接按具体提供方错误值使用 errors.Is 匹配，不根据错误文本猜测。面向群业务的 Service 将事实依赖失败统一返回 unavailable。
+
+周期复核保留暂时读不到事实的成员状态，继续处理同页及后续页成员，下一轮从头复核。
 
 groups 的 currentFacts 在资格判断和名片操作前校验自有 Facts，过滤无权披露或未取得的字段，拒绝矛盾阶段与无效字段。它不访问来源模块，也不负责来源 DTO 或错误转换。行为测试只使用本仓库的 FactsProvider 替身。
 
@@ -359,28 +364,32 @@ eligibility 为 eligible、ineligible 或 unknown，只说明当前准入条件�
 
 | missing_conditions | 含义与 next_actions |
 | --- | --- |
-| qq_binding | 三项 QQ 绑定未全部完成，bind_qq |
+| qq_onebot | 目标群经 OneBot 管理，bind_qq_onebot |
+| qq_official | 目标群经官方机器人管理，bind_qq_official |
+| qq_connect | 群设置要求 QQ 互联，bind_qq_connect |
 | student_verification | 已确认缺少学生资格，verify_student |
 | alumni_not_accepted | 当前群不接受校友，contact_group_admin |
 | temporary_not_accepted | 当前群不接受临时新生，contact_group_admin |
 | password | 本人尚未通过当前口令要求，submit_password；管理员尚未设置口令时为 contact_group_admin |
 | restricted | 存在有效准入限制，contact_group_admin，不返回管理原因 |
 
-unknown_conditions 为 student_eligibility 或 student_stage，next_actions 提示 refresh。学籍阶段只在已有有效学生资格时参与判断；已确认没有学生资格时直接引导认证，不要求用户重复认证已有有效资格。
+unknown_conditions 包括 bot_channel、student_eligibility 和 student_stage，next_actions 提示 refresh。学籍阶段只在已有有效学生资格时参与判断；已确认没有学生资格时直接引导认证，不要求用户重复认证已有有效资格。
 
 requires_password 表示群采用口令模式，即使本人已经通过口令也保持 true；是否仍需提交由 missing_conditions 中的 password 表示。通过口令不会自动授予学生资格。
 
-next_actions 是 Web 动作类别，不是权限令牌。前端将 bind_qq、verify_student、submit_password、contact_group_admin、refresh 映射到自身页面或刷新操作。条件已满足但仍待加入或状态尚待更新时，也提示 refresh。
+next_actions 是 Web 动作类别，不是权限令牌。前端按下一步动作打开对应 QQ 绑定、学生认证、动态口令或联系入口，也可刷新。条件已满足但仍待加入或状态尚待更新时，也提示 refresh。
 
-需要读取当前事实时，FactsProvider 缺失、实际依赖调用失败或事实格式矛盾，返回 503 groups_unavailable，不返回已经计算的部分页面。绑定事实未知应由提供方返回错误，不能用 Bound=false 冒充已确认的未绑定。
+需要读取当前事实时，FactsProvider 缺失、实际依赖调用失败或事实格式矛盾，返回 503 groups_unavailable，不返回已经计算的部分页面。提供方应明确区分绑定缺失和依赖查询失败。
 
-此接口复用入群与执行前检查的资格判定，只读取数据，不执行入群批准、提醒、移出，不写业务查看审计、inbox 或 outbox。实际状态推进仍由 Consume、Sweep 和机器人回执负责。
+此接口复用入群与执行前检查的资格判定，只读取数据，不执行入群批准、提醒、移出，不写业务查看审计、inbox 或 outbox。实际状态推进仍由 Consume、Sweep 和机器人回执负责。确认账号注销时将本人关系终止为 removed，并清除活动准入记录。可信宿主可以调用 ContainsMember 核对指定学校和群的当前已确认成员关系。
 
 SDK 使用 listMyGroups 和 listGroupDirectory 读取本人群列表及公开目录。me 与 directory 为保留路径，新配置不能使用这两个群 ID。
 
 GET /api/v1/groups/directory 支持按 school、category、cursor、limit 查询 discoverable=true 的群公开卡片，包含分类、简介、准入摘要、口令提示与本人状态，不暴露完整群号或管理计数。
 
-要求学生资格的群只向当前具备该校校园资格的请求人展示。单群黑名单过滤对应群，平台黑名单返回禁止访问。每页先取候选再筛选，可返回带续页游标的短页或空页。
+要求学生资格的群只向当前具备该校校园资格的人展示。单群黑名单过滤对应群，平台黑名单返回禁止访问。数据库先筛选可见群，再按群 ID 分页。有后续可见群时，游标取当前页最后一个可见群的 ID。
+
+`student_stage_status` 表示本人学生阶段与群规则的匹配结果。校友和临时新生限制、阶段待确认均在卡片中单独标出，用户仍可浏览群规则。
 
 ### 群摘要与列表
 
@@ -400,9 +409,9 @@ Member 中尚未设置的 deadline、reminder、last_play、muted_until 使用 0
 
 PUT 使用 GroupConfigInput，expected_revision 必填。首次创建传 0，后续传当前配置 revision。服务端在同一事务中比较并递增 revision，过期更新返回 HTTP 409、groups_conflict，不写配置、审计或 outbox。
 
-同一 Idempotency-Key 与相同请求返回原结果，即使当前修订已推进。键相同但内容不同返回 groups_conflict。更新时重新校验操作者当前权限，学校不能通过配置修改迁移。
+同一幂等键在首次写入后 24 小时内可重放相同请求，即使当前修订已推进。键相同但内容不同返回 groups_conflict。期限届满后按新请求处理。批量结果按整批首次写入时间过期，更新时仍校验当前权限。
 
-PUT 省略 password 时保留口令和代数。传入非空口令或空字符串时递增 password_epoch。已确认入群且状态为 restored 的成员保有资格。未入群的申请者需按最新代数重新提交口令。
+PUT 省略 password 时保留口令和代数。传入非空口令或空字符串时递增 password_epoch。已完成准入的成员保留口令资格。未入群的申请者需按最新代数重新提交口令。数据库迁移补记以前已确认入群且处于 restored 状态的准入记录，并用原插入时间规范旧批量摘要。
 
 card_preview 支持在不触发提醒或自动改名片动作的前提下只读预览目标成员预期名片（可通过 text 传入候选模板）并返回 missing_fields。MyGroup 在启用名片检查且缺少模板所需许可字段时返回 missing_card_fields 字段键提示，不携带任何字段值。
 
