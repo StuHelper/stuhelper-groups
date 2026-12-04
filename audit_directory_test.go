@@ -31,7 +31,7 @@ func TestDirectoryPaginatesVisibleGroupsAndDisclosesStageRules(t *testing.T) {
 		}
 	}
 	if _, err := f.s.Blacklists(ctx, administrator, "restrict", g.BlacklistInput{
-		Groups: []string{"c-restricted"}, Target: user.Key(), Reason: "fixture",
+		Groups: []string{"c-restricted"}, Target: user.Key(),
 	}); err != nil {
 		t.Fatal(err)
 	}

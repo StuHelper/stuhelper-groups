@@ -288,12 +288,24 @@ func (s *Service) queue(ctx context.Context, tx Tx, p account.Principal, c Group
 	}
 	return Result{ID: a.ID, State: "pending", Action: cmd.Kind}, nil
 }
+func validCommandText(cmd Command) bool {
+	if cmd.Text == "" {
+		return true
+	}
+	switch cmd.Kind {
+	case "password", "report", "send", "card", "card_preview", "preview", "rule", "feedback":
+		return validText(cmd.Text, 8192)
+	default:
+		return false
+	}
+}
+
 func (s *Service) Command(ctx context.Context, p account.Principal, g, key string, cmd Command) (Result, error) {
 	var out Result
 	if !p.Valid() {
 		return out, ErrUnauthenticated
 	}
-	if !validKey(key) || !valid(g, 128) || !validText(cmd.Text, 8192) || !validText(cmd.Message, 128) || !validText(cmd.Receiver, 128) || !validText(cmd.Target, 2048) || cmd.Seconds < 0 || cmd.Seconds > 31536000 {
+	if !validKey(key) || !valid(g, 128) || !validCommandText(cmd) || !validText(cmd.Message, 128) || !validText(cmd.Receiver, 128) || !validText(cmd.Target, 2048) || cmd.Seconds < 0 || cmd.Seconds > 31536000 {
 		return out, ErrInvalid
 	}
 	input := struct {
@@ -475,9 +487,6 @@ func (s *Service) command(ctx context.Context, tx Tx, p account.Principal, c Gro
 		if e := tx.Get(bucket(c.ID, "members"), cmd.Target, &m); e != nil {
 			return out, e
 		}
-		if strings.TrimSpace(cmd.Text) == "" {
-			return out, ErrInvalid
-		}
 		if m.State == "removed" {
 			return out, ErrConflict
 		}
@@ -574,9 +583,6 @@ func (s *Service) command(ctx context.Context, tx Tx, p account.Principal, c Gro
 	case "dice", "self_mute":
 		return s.play(ctx, tx, p, c, cmd)
 	case "blacklist":
-		if strings.TrimSpace(cmd.Text) == "" {
-			return out, ErrInvalid
-		}
 		if !valid(cmd.Target, 2048) {
 			return out, ErrInvalid
 		}
@@ -586,7 +592,7 @@ func (s *Service) command(ctx context.Context, tx Tx, p account.Principal, c Gro
 		if e := tx.Get(bucket(c.ID, "blacklist"), cmd.Target, &prior); e == nil && prior.Created != nil && !prior.Created.IsZero() {
 			created = *prior.Created
 		}
-		if e := tx.Put(bucket(c.ID, "blacklist"), cmd.Target, Blacklist{ID: cmd.Target, Reason: cmd.Text, Until: now.Add(time.Duration(cmd.Seconds) * time.Second), Permanent: cmd.Seconds == 0, Created: &created, Updated: &now}); e != nil {
+		if e := tx.Put(bucket(c.ID, "blacklist"), cmd.Target, Blacklist{ID: cmd.Target, Until: now.Add(time.Duration(cmd.Seconds) * time.Second), Permanent: cmd.Seconds == 0, Created: &created, Updated: &now}); e != nil {
 			return out, e
 		}
 		return out, s.audit(tx, p, c.ID, cmd.Kind, cmd.Target, "blocked")
@@ -680,7 +686,7 @@ func (s *Service) command(ctx context.Context, tx Tx, p account.Principal, c Gro
 		if slices.Contains([]string{"warn", "mute", "unmute", "kick"}, cmd.Kind) && !valid(cmd.Target, 2048) {
 			return out, ErrInvalid
 		}
-		if (cmd.Kind == "send" || cmd.Kind == "warn") && strings.TrimSpace(cmd.Text) == "" {
+		if cmd.Kind == "send" && strings.TrimSpace(cmd.Text) == "" {
 			return out, ErrInvalid
 		}
 		if (cmd.Kind == "forward" || cmd.Kind == "recall") && !valid(cmd.Message, 128) {
@@ -692,12 +698,12 @@ func (s *Service) command(ctx context.Context, tx Tx, p account.Principal, c Gro
 }
 
 type Blacklist struct {
-	ID        string     `json:"id"`
-	Reason    string     `json:"reason"`
-	Until     time.Time  `json:"until"`
-	Permanent bool       `json:"permanent"`
-	Created   *time.Time `json:"created,omitempty"`
-	Updated   *time.Time `json:"updated,omitempty"`
+	ID           string     `json:"id"`
+	DisplayLabel string     `json:"display_label,omitempty"`
+	Until        time.Time  `json:"until"`
+	Permanent    bool       `json:"permanent"`
+	Created      *time.Time `json:"created,omitempty"`
+	Updated      *time.Time `json:"updated,omitempty"`
 }
 
 func (s *Service) eligible(ctx context.Context, tx Tx, c GroupConfig, m Member) (bool, error) {

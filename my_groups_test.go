@@ -254,7 +254,7 @@ func TestMyGroupsPasswordRestrictionAndPublicProjection(t *testing.T) {
 		t.Fatal("optional student requirement applied", item)
 	}
 	if e := f.r.Transaction(ctx, func(tx g.Tx) error {
-		return tx.Put("*/blacklist", user.Key(), g.Blacklist{Reason: "private-management-reason", Permanent: true})
+		return tx.Put("*/blacklist", user.Key(), map[string]any{"reason": "private-management-reason", "permanent": true})
 	}); e != nil {
 		t.Fatal(e)
 	}

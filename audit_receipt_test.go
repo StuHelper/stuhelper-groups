@@ -10,13 +10,13 @@ import (
 
 func TestGroupsCommandReceiptExpiresBeforeMaintenance(t *testing.T) {
 	f := setup(t)
-	cmd := g.Command{Kind: "warn", Target: user.Key(), Text: "first"}
+	cmd := g.Command{Kind: "warn", Target: user.Key()}
 	first := command(t, f, manager, "rollover", cmd)
 	f.now = f.now.Add(24*time.Hour - time.Second)
 	if replayed := command(t, f, manager, "rollover", cmd); replayed.ID != first.ID {
 		t.Fatal("current receipt did not replay")
 	}
-	cmd.Text = "second"
+	cmd.Target = outsider.Key()
 	if _, err := f.s.Command(ctx, manager, "g", "rollover", cmd); !errors.Is(err, g.ErrConflict) {
 		t.Fatalf("changed command reused a current receipt: %v", err)
 	}
@@ -30,7 +30,7 @@ func TestGroupsCommandReceiptExpiresBeforeMaintenance(t *testing.T) {
 func TestGroupsBatchReceiptWindowIncludesTargetResults(t *testing.T) {
 	f := setup(t)
 	putBatchMember(t, f, user.Key(), "restored", true)
-	cmd := g.Bulk{Targets: []string{user.Key()}, Command: g.Command{Kind: "warn", Text: "first"}}
+	cmd := g.Bulk{Targets: []string{user.Key()}, Command: g.Command{Kind: "mute", Seconds: 30}}
 	first, err := f.s.Batch(ctx, manager, "g", "rollover", cmd)
 	if err != nil || len(first.Executed) != 1 {
 		t.Fatal(first, err)
@@ -46,7 +46,7 @@ WHERE bucket='receipts' AND data->'Result'->>'id'=$1`, firstID, f.now.Add(time.M
 		t.Fatalf("target receipt fixture: count=%d, error=%v", result.RowsAffected(), err)
 	}
 	f.now = f.now.Add(24 * time.Hour)
-	cmd.Command.Text = "second"
+	cmd.Command.Seconds = 60
 	next, err := f.s.Batch(ctx, manager, "g", "rollover", cmd)
 	if err != nil || len(next.Executed) != 1 || next.Executed[0].Result.ID == firstID || count(t, f, "g/actions") != 2 {
 		t.Fatalf("expired batch retained a target result: batch=%+v error=%v", next, err)

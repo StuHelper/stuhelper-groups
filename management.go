@@ -3,10 +3,10 @@ package groups
 import (
 	"context"
 	"errors"
-	"github.com/StuHelper/stuhelper-platform/account"
 	"slices"
-	"strings"
 	"time"
+
+	"github.com/StuHelper/stuhelper-platform/account"
 )
 
 type Bulk struct {
@@ -31,17 +31,15 @@ type BulkSkippedItem struct {
 }
 
 func validBatchCommand(cmd Command) bool {
-	if !validText(cmd.Text, 8192) || !validText(cmd.Message, 128) || !validText(cmd.Receiver, 128) || cmd.Seconds < 0 || cmd.Seconds > 31536000 {
+	if !validCommandText(cmd) || !validText(cmd.Message, 128) || !validText(cmd.Receiver, 128) || cmd.Seconds < 0 || cmd.Seconds > 31536000 {
 		return false
 	}
 	switch cmd.Kind {
-	case "warn", "exempt", "unexempt":
-		return strings.TrimSpace(cmd.Text) != ""
 	case "extend":
-		return strings.TrimSpace(cmd.Text) != "" && cmd.Seconds > 0
+		return cmd.Seconds > 0
 	case "mute":
 		return cmd.Seconds > 0 && cmd.Seconds <= 2592000
-	case "unmute", "kick", "recheck", "card":
+	case "warn", "unmute", "kick", "recheck", "exempt", "unexempt", "card":
 		return true
 	default:
 		return false
@@ -111,14 +109,13 @@ func (s *Service) Batch(ctx context.Context, p account.Principal, g, key string,
 type BlacklistInput struct {
 	Groups  []string `json:"groups"`
 	Target  string   `json:"target"`
-	Reason  string   `json:"reason"`
 	Seconds int64    `json:"seconds"`
 	Remove  bool     `json:"remove"`
 }
 
 func (s *Service) Blacklists(ctx context.Context, p account.Principal, key string, in BlacklistInput) (Result, error) {
 	out := Result{State: "completed"}
-	if len(in.Groups) < 1 || len(in.Groups) > 100 || !valid(in.Target, 2048) || !validKey(key) || strings.TrimSpace(in.Reason) == "" || !validText(in.Reason, 2048) || in.Seconds < 0 || in.Seconds > 31536000 {
+	if len(in.Groups) < 1 || len(in.Groups) > 100 || !valid(in.Target, 2048) || !validKey(key) || in.Seconds < 0 || in.Seconds > 31536000 {
 		return out, ErrInvalid
 	}
 	scopes := []string{"receipt:" + p.Key() + ":" + key}
@@ -171,7 +168,7 @@ func (s *Service) Blacklists(ctx context.Context, p account.Principal, key strin
 				if err := tx.Get(bucket(id, "blacklist"), in.Target, &prior); err == nil && prior.Created != nil && !prior.Created.IsZero() {
 					created = *prior.Created
 				}
-				e = tx.Put(bucket(id, "blacklist"), in.Target, Blacklist{ID: in.Target, Reason: in.Reason, Until: now.Add(time.Duration(in.Seconds) * time.Second), Permanent: in.Seconds == 0, Created: &created, Updated: &now})
+				e = tx.Put(bucket(id, "blacklist"), in.Target, Blacklist{ID: in.Target, Until: now.Add(time.Duration(in.Seconds) * time.Second), Permanent: in.Seconds == 0, Created: &created, Updated: &now})
 			}
 			if e != nil {
 				return e
@@ -212,7 +209,7 @@ func (s *Service) manageRecord(ctx context.Context, tx Tx, p account.Principal, 
 		if e := tx.Get(bucket(c.ID, "watch"), cmd.Target, &prior); e == nil && prior.Created != nil && !prior.Created.IsZero() {
 			created = *prior.Created
 		}
-		if e := tx.Put(bucket(c.ID, "watch"), cmd.Target, map[string]any{"enabled": cmd.Enabled, "reason": cmd.Text, "created": created, "updated": now}); e != nil {
+		if e := tx.Put(bucket(c.ID, "watch"), cmd.Target, map[string]any{"enabled": cmd.Enabled, "created": created, "updated": now}); e != nil {
 			return out, e
 		}
 		return out, s.audit(tx, p, c.ID, "watch", cmd.Target, "updated")

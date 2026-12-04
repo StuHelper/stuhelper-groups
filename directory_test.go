@@ -164,14 +164,14 @@ func TestGroupDirectoryDiscoveryFilteringVisibilityAndPasswordHint(t *testing.T)
 	}
 
 	// Per-group blacklist hides that group; global blacklist returns 403.
-	if _, e := f.s.Blacklists(ctx, root, "blk-group", g.BlacklistInput{Groups: []string{"buaa-course-os"}, Target: user.Key(), Reason: "spam"}); e != nil {
+	if _, e := f.s.Blacklists(ctx, root, "blk-group", g.BlacklistInput{Groups: []string{"buaa-course-os"}, Target: user.Key()}); e != nil {
 		t.Fatal(e)
 	}
 	afterGroupBlock := directoryPage(t, f, user, "?school=buaa")
 	if len(afterGroupBlock.Items) != 1 || afterGroupBlock.Items[0].ID != "buaa-freshman-2026" {
 		t.Fatalf("group blacklist did not hide group: %+v", afterGroupBlock)
 	}
-	if _, e := f.s.Blacklists(ctx, root, "blk-global", g.BlacklistInput{Groups: []string{"*"}, Target: outsider.Key(), Reason: "banned"}); e != nil {
+	if _, e := f.s.Blacklists(ctx, root, "blk-global", g.BlacklistInput{Groups: []string{"*"}, Target: outsider.Key()}); e != nil {
 		t.Fatal(e)
 	}
 	problem(t, api(t, f, outsider, "GET", "/api/v1/groups/directory", "", nil), 403, "groups_forbidden")

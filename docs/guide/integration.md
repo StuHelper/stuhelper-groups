@@ -1,7 +1,7 @@
 ---
 type: guide
 status: Accepted
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # Groups 装配指南
@@ -344,6 +344,7 @@ qq-binding 插件处理私聊绑定码。群服务适配器按以下规则处理
 | GET /api/v1/groups/{group}/deliveries | DeliveryPage | 各接收目标的动作结果 |
 | GET /api/v1/groups/{group}/audit | AuditPage | 群级管理操作审计（不含消息正文） |
 | GET /api/v1/groups/{group}/progress | Member | 本人申请进度 |
+| GET /api/v1/groups/{group}/actions/{action} | Action | 当前机器人动作状态 |
 | POST /api/v1/groups/{group}/commands | Command / Result | 管理或用户命令 |
 | POST /api/v1/groups/{group}/batch | Bulk / BulkResult | 批量预览与逐项执行 |
 | POST /api/v1/groups/blacklists | BlacklistInput / Result | 单群、多群及全平台黑名单 |
@@ -400,6 +401,10 @@ member_count 统计 joined=true 的成员。pending_count 是待处理资格记�
 
 members 支持按 state、joined、exempt 筛选，actions 支持按 state、kind 筛选，reports 支持按 state 筛选，messages 支持按 recalled 筛选。读取每页时重新检查权限与留存期限。
 
+用户在群成员、管理动作、举报、命中和名单中的显示名来自当前有效的公开资料。系统先核对当前群的读取权限，再批量查找显示名。
+
+管理群列表支持按名称或掩码群号搜索。每页校验匹配群的当前读取权限。
+
 成员 ID 对应 owner，其他 ID 为记录键。Report 记录 created、updated、结案操作者 resolved_by，并在留存有效时记录被举报消息作者 target（不含消息正文）；Hit、Blacklist、Watch 与 Message 持久化 UTC 时间戳。
 
 Member 中尚未设置的 deadline、reminder、last_play、muted_until 使用 0001-01-01T00:00:00Z。Action.lease_until 只在 executing 时存在，result 保存实际结果码或 lookup_required，不承载租约时间。
@@ -420,7 +425,9 @@ number 在 PUT 中可选，传入 5–20 位数字时保存掩码后的显示值
 
 Command 是以 kind 为判别字段的 oneOf，每个分支禁止无关字段并列出必填字段。mute 必须提供 target、seconds；send 必须提供 text；subscribe 必须提供 receiver、enabled，false 也是有效输入。
 
-apply、password、dice、self_mute、report 属于用户命令，从认证身份取得操作者，不接受 target。其余命令用于管理端，按群和操作能力授权。前端应按 OpenAPI 的分支类型构造请求。
+apply、password、dice、self_mute、report 属于用户命令，从认证身份取得操作者，不接受 target。其余命令按当前群与操作能力授权。发送消息、提交举报、提供举报反馈等命令接收业务正文。
+
+警告、禁言、踢出、黑名单、延期、豁免、观察和动作取消等管理命令直接提交目标和必要的操作参数。系统随操作记录管理员、时间、群、目标与结果。黑名单秒数为 0 时永久生效，群内命令省略秒数也是永久。
 
 批量命令使用 BatchCommand，支持 warn、mute、unmute、kick、recheck、extend、exempt、unexempt、card。targets 按顺序提供 1 至 100 个不同目标。预览在同一只读事务中检查权限并计算各目标结果，提交时按当前状态重新判断。
 

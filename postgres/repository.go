@@ -111,7 +111,21 @@ func (t *transaction) QueryList(bucket string, q g.ListQuery) ([]g.Row, error) {
 	}
 	var rows pgx.Rows
 	var e error
-	if q.Desc {
+	if q.GroupSearch != "" {
+		scopes, err := json.Marshal(q.GroupScopes)
+		if err != nil {
+			return nil, err
+		}
+		rows, e = t.tx.Query(t.ctx, `SELECT id,data,created_at FROM groups.records
+ WHERE bucket=$1 AND id COLLATE "C">$2 COLLATE "C"
+ AND EXISTS (
+     SELECT 1 FROM jsonb_to_recordset($3::jsonb) AS scope(school text, "group" text)
+     WHERE (scope.school='*' OR scope.school=data->>'school')
+       AND (scope."group"='*' OR scope."group"=id)
+ )
+ AND (strpos(lower(data->>'name'),lower($4::text))>0 OR strpos(data->>'number',$4::text)>0)
+ ORDER BY id COLLATE "C" ASC LIMIT $5`, bucket, q.Cursor, scopes, q.GroupSearch, q.Limit)
+	} else if q.Desc {
 		rows, e = t.tx.Query(t.ctx, `SELECT id,data,created_at FROM groups.records
  WHERE bucket=$1
  AND ($2='' OR data->>'state'=$2)

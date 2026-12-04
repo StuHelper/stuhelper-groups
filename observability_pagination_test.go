@@ -120,7 +120,7 @@ func TestTraceParentPropagationAcrossHTTPOutboxBotFanoutAndUpstream(t *testing.T
 	w = httpRequestWithHeaders(t, f, manager, "POST", "/api/v1/groups/g/commands", map[string]string{
 		"Idempotency-Key": "warn-trace",
 		"Traceparent":     tpHTTP,
-	}, g.Command{Kind: "warn", Target: user.Key(), Text: "trace check"})
+	}, g.Command{Kind: "warn", Target: user.Key()})
 	if w.Code != 200 {
 		t.Fatal(w.Code, w.Body.String())
 	}
@@ -270,9 +270,9 @@ func TestTypedCollectionDecodingAndGenericPageRoutes(t *testing.T) {
 	if _, err := f.s.Command(ctx, root, "g", "sub-1", g.Command{Kind: "subscribe", Receiver: "recv", Enabled: true}); err != nil {
 		t.Fatal(err)
 	}
-	command(t, f, manager, "bl-1", g.Command{Kind: "blacklist", Target: outsider.Key(), Text: "abuse", Seconds: 600})
-	command(t, f, manager, "watch-1", g.Command{Kind: "watch", Target: user.Key(), Enabled: true, Text: "observe"})
-	warnRes := command(t, f, manager, "warn-1", g.Command{Kind: "warn", Target: user.Key(), Text: "first warning"})
+	command(t, f, manager, "bl-1", g.Command{Kind: "blacklist", Target: outsider.Key(), Seconds: 600})
+	command(t, f, manager, "watch-1", g.Command{Kind: "watch", Target: user.Key(), Enabled: true})
+	warnRes := command(t, f, manager, "warn-1", g.Command{Kind: "warn", Target: user.Key()})
 	if _, err := f.s.Execute(ctx, "g", warnRes.ID); err != nil {
 		t.Fatal(err)
 	}

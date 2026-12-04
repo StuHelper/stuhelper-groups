@@ -16,7 +16,7 @@ func TestReceiptScope(t *testing.T) {
 	if _, err := f.s.Configure(ctx, root, key, c); err != nil {
 		t.Fatal(err)
 	}
-	warn := g.Command{Kind: "warn", Target: user.Key(), Text: "reason"}
+	warn := g.Command{Kind: "warn", Target: user.Key()}
 	for _, id := range []string{"g", "second"} {
 		for range 2 {
 			if _, err := f.s.Command(ctx, root, id, key, warn); err != nil {
@@ -28,7 +28,7 @@ func TestReceiptScope(t *testing.T) {
 		}
 	}
 	changed := warn
-	changed.Text = "different"
+	changed.Target = outsider.Key()
 	if _, err := f.s.Command(ctx, root, "g", key, changed); !errors.Is(err, g.ErrConflict) {
 		t.Fatal(err)
 	}

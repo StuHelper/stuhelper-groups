@@ -2,6 +2,7 @@ package groups_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	g "github.com/StuHelper/stuhelper-groups"
 	"github.com/StuHelper/stuhelper-groups/httpapi"
 	"github.com/StuHelper/stuhelper-platform/account"
+	"github.com/StuHelper/stuhelper-platform/admin"
 	"github.com/getkin/kin-openapi/openapi3"
 )
 
@@ -81,13 +83,13 @@ func TestEveryCollectionTypedPaginationAndAuthorization(t *testing.T) {
 			id := fmt.Sprintf("id%03d", i)
 			records := map[string]any{
 				"members":       g.Member{Owner: id, Joined: true, State: "restored"},
-				"actions":       g.Action{ID: id, Group: "g", Actor: g.Actor(manager), Command: g.Command{Kind: "warn", Target: user.Key(), Text: "reason"}, State: "pending", Created: f.now},
+				"actions":       g.Action{ID: id, Group: "g", Actor: g.Actor(manager), Command: g.Command{Kind: "warn", Target: user.Key()}, State: "pending", Created: f.now},
 				"reports":       g.Report{Reporter: user.Key(), Message: "m", Reason: "reason", State: "open"},
 				"hits":          g.Hit{Owner: user.Key(), Message: "m", Rules: []string{"keyword"}, State: "matched"},
 				"messages":      g.Message{ID: id, Owner: user.Key(), Body: "body", Attachments: []string{}, Expires: f.now.Add(time.Hour)},
 				"subscriptions": g.Subscription{Receiver: "g", Actor: g.Actor(manager), Enabled: true},
-				"blacklist":     g.Blacklist{Reason: "reason", Until: f.now.Add(time.Hour)},
-				"warnings":      g.Warnings{Count: 2}, "watch": g.Watch{Enabled: true, Reason: "reason"}, "deliveries": g.Delivery{Receiver: "g", Action: id},
+				"blacklist":     g.Blacklist{Until: f.now.Add(time.Hour)},
+				"warnings":      g.Warnings{Count: 2}, "watch": g.Watch{Enabled: true}, "deliveries": g.Delivery{Receiver: "g", Action: id},
 			}
 			for collection, record := range records {
 				if e := tx.Put("g/"+collection, id, record); e != nil {
@@ -305,7 +307,7 @@ func TestConfigurationRevisionPasswordAndReplay(t *testing.T) {
 func TestCommandDiscriminatorRequiresKindSpecificFields(t *testing.T) {
 	f := setup(t)
 	cases := map[string][]string{
-		"password": {"text"}, "report": {"message", "text"}, "recheck": {"target"}, "extend": {"target", "text", "seconds"}, "exempt": {"target", "text"}, "warn": {"target", "text"}, "mute": {"target", "seconds"}, "unmute": {"target"}, "kick": {"target"}, "blacklist": {"target", "text"}, "unblacklist": {"target"}, "send": {"text"}, "forward": {"message"}, "recall": {"message"}, "card": {"target", "text"}, "analyze": {"target"}, "preview": {"target", "text"}, "rule": {"target", "text", "message"}, "subscribe": {"receiver", "enabled"}, "feedback": {"target", "text"}, "watch": {"target", "enabled"}, "ai_execute": {"target"},
+		"password": {"text"}, "report": {"message", "text"}, "recheck": {"target"}, "extend": {"target", "seconds"}, "exempt": {"target"}, "warn": {"target"}, "mute": {"target", "seconds"}, "unmute": {"target"}, "kick": {"target"}, "blacklist": {"target"}, "unblacklist": {"target"}, "send": {"text"}, "forward": {"message"}, "recall": {"message"}, "card": {"target", "text"}, "analyze": {"target"}, "preview": {"target", "text"}, "rule": {"target", "text", "message"}, "subscribe": {"receiver", "enabled"}, "feedback": {"target", "text"}, "watch": {"target", "enabled"}, "ai_execute": {"target"},
 	}
 	for kind, required := range cases {
 		body := map[string]any{"kind": kind}
@@ -347,6 +349,185 @@ func TestCommandDiscriminatorRequiresKindSpecificFields(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatal(w.Body.String())
 	}
+}
+
+func TestAdminGroupCommandsUseAutomaticAudit(t *testing.T) {
+	f := setup(t)
+	putBatchMember(t, f, user.Key(), "grace", true)
+	commands := []struct {
+		kind   string
+		fields map[string]any
+		result string
+	}{
+		{kind: "warn", result: "pending"},
+		{kind: "extend", fields: map[string]any{"seconds": 600}, result: "extended"},
+		{kind: "blacklist", result: "blocked"},
+		{kind: "watch", fields: map[string]any{"enabled": true}, result: "updated"},
+	}
+	for _, command := range commands {
+		body := map[string]any{"kind": command.kind, "target": user.Key(), "text": "old manual reason"}
+		for key, value := range command.fields {
+			body[key] = value
+		}
+		problem(t, api(t, f, manager, "POST", "/api/v1/groups/g/commands", command.kind, body), 422, "groups_unprocessable")
+		delete(body, "text")
+		problem(t, api(t, f, outsider, "POST", "/api/v1/groups/g/commands", command.kind, body), 403, "groups_forbidden")
+		want := api(t, f, manager, "POST", "/api/v1/groups/g/commands", command.kind, body)
+		again := api(t, f, manager, "POST", "/api/v1/groups/g/commands", command.kind, body)
+		if want.Code != 200 || again.Code != 200 || want.Body.String() != again.Body.String() {
+			t.Fatalf("%s: first=%d %s, replay=%d %s", command.kind, want.Code, want.Body.String(), again.Code, again.Body.String())
+		}
+	}
+	page, err := f.s.Audits(ctx, manager, "g", "", 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, command := range commands {
+		var matches int
+		for _, entry := range page.Items {
+			if entry.Action == command.kind && entry.Actor == manager.Key() && entry.Target == user.Key() && entry.Time.Equal(f.now) && entry.Result == command.result {
+				matches++
+			}
+		}
+		if matches != 1 {
+			t.Fatalf("%s: found %d matching audit entries, want one: %+v", command.kind, matches, page.Items)
+		}
+	}
+}
+
+func TestBulkBlacklistRejectsReasonsAndOmitsHistoricalReasons(t *testing.T) {
+	f := setup(t)
+	const path = "/api/v1/groups/blacklists"
+	in := map[string]any{"groups": []string{"g"}, "target": user.Key(), "seconds": 0, "remove": false, "reason": "obsolete"}
+	problem(t, api(t, f, manager, "POST", path, "block", in), 422, "groups_unprocessable")
+	delete(in, "reason")
+	if w := api(t, f, manager, "POST", path, "block", in); w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if err := f.r.Transaction(ctx, func(tx g.Tx) error {
+		return tx.Put("g/blacklist", outsider.Key(), map[string]any{"reason": "historic text", "permanent": true, "until": f.now})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	w := api(t, f, manager, "GET", "/api/v1/groups/g/blacklist", "", nil)
+	if w.Code != 200 || strings.Contains(w.Body.String(), "reason") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	shape(t, "BlacklistPage", w.Body.Bytes())
+}
+
+type readableGroupScopes func(context.Context, account.Principal) ([]admin.Scope, error)
+
+func (f readableGroupScopes) ReadableGroupScopes(ctx context.Context, p account.Principal) ([]admin.Scope, error) {
+	return f(ctx, p)
+}
+
+func TestGroupsSearchMatchesNamesAndMaskedNumbersWithinCurrentScope(t *testing.T) {
+	f := setup(t)
+	f.s.SearchScope = readableGroupScopes(func(_ context.Context, p account.Principal) ([]admin.Scope, error) {
+		if p == manager && !f.revoked.Load() {
+			return []admin.Scope{{School: "school", Group: "g", Module: "groups"}}, nil
+		}
+		return nil, nil
+	})
+	root := account.Principal{Issuer: "test", Subject: "root"}
+	hidden := config()
+	hidden.ID, hidden.Name, hidden.School = "a-hidden", "Hidden Match", "different-school"
+	if _, err := f.s.Configure(ctx, root, "hidden", hidden); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config()
+	cfg.Name = "Visible Match"
+	if _, err := configureCurrent(t, f, manager, "visible", cfg); err != nil {
+		t.Fatal(err)
+	}
+	list := func(query string) g.Page[g.GroupSummary] {
+		t.Helper()
+		w := api(t, f, manager, "GET", "/api/v1/groups?"+query, "", nil)
+		if w.Code != 200 {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		var page g.Page[g.GroupSummary]
+		if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil {
+			t.Fatal(err)
+		}
+		return page
+	}
+	for _, query := range []string{"q=mAtch&limit=1", "q=6789"} {
+		page := list(query)
+		if len(page.Items) != 1 || page.Items[0].Name != "Visible Match" {
+			t.Fatal(page)
+		}
+		if page.NextCursor != "" && page.NextCursor != page.Items[0].ID {
+			t.Fatal("cursor identifies a group outside the current scope", page)
+		}
+	}
+	if page := list("q=123456789"); len(page.Items) != 0 {
+		t.Fatal("saved group number may only match its public projection", page)
+	}
+	f.revoked.Store(true)
+	problem(t, api(t, f, manager, "GET", "/api/v1/groups?q=visible", "", nil), 403, "groups_forbidden")
+}
+
+type accountLabelReader func(context.Context, []account.Principal) (map[account.Principal]string, error)
+
+func (f accountLabelReader) DisplayLabels(ctx context.Context, owners []account.Principal) (map[account.Principal]string, error) {
+	return f(ctx, owners)
+}
+
+func TestGroupsLabelsCheckScopeAndRevocationBeforeDisclosure(t *testing.T) {
+	f := setup(t)
+	putBatchMember(t, f, user.Key(), "restored", true)
+	putBatchMember(t, f, "legacy", "grace", false)
+	calls := 0
+	revoke := false
+	f.s.Labels = accountLabelReader(func(_ context.Context, owners []account.Principal) (map[account.Principal]string, error) {
+		calls++
+		if len(owners) != 1 || owners[0] != user {
+			t.Fatalf("labels queried outside authorized rows: %+v", owners)
+		}
+		if revoke {
+			f.revoked.Store(true)
+		}
+		return map[account.Principal]string{user: "合成昵称", outsider: "不应展示"}, nil
+	})
+	const path = "/api/v1/groups/g/members"
+	problem(t, api(t, f, outsider, "GET", path, "", nil), 403, "groups_forbidden")
+	if calls != 0 {
+		t.Fatal("unauthorized membership lookup accessed profile data")
+	}
+	w := api(t, f, manager, "GET", path, "", nil)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"display_label":"合成昵称"`) || strings.Contains(w.Body.String(), "不应展示") || calls != 1 {
+		t.Fatal(w.Code, w.Body.String(), calls)
+	}
+	shape(t, "MemberPage", w.Body.Bytes())
+	revoke = true
+	problem(t, api(t, f, manager, "GET", path, "", nil), 403, "groups_forbidden")
+}
+
+func TestGroupActionDetailReturnsCurrentScopedOutcome(t *testing.T) {
+	f := setup(t)
+	result := command(t, f, manager, "pending-action", g.Command{Kind: "warn", Target: user.Key()})
+	path := "/api/v1/groups/g/actions/" + result.ID
+	read := func(state string) {
+		t.Helper()
+		w := api(t, f, manager, "GET", path, "", nil)
+		if w.Code != 200 {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		shape(t, "Action", w.Body.Bytes())
+		var action g.Action
+		if err := json.Unmarshal(w.Body.Bytes(), &action); err != nil || action.ID != result.ID || action.State != state {
+			t.Fatal(action, err)
+		}
+	}
+	read("pending")
+	if _, err := f.s.Execute(ctx, "g", result.ID); err != nil {
+		t.Fatal(err)
+	}
+	read("succeeded")
+	problem(t, api(t, f, outsider, "GET", path, "", nil), 403, "groups_forbidden")
+	problem(t, api(t, f, manager, "GET", "/api/v1/groups/g/actions/missing", "", nil), 404, "groups_not_found")
 }
 
 func TestFinalSchemaInitializationAndLeaseRecovery(t *testing.T) {

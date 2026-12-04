@@ -4,7 +4,18 @@ import (
 	"context"
 
 	"github.com/StuHelper/stuhelper-platform/account"
+	"github.com/StuHelper/stuhelper-platform/admin"
 )
+
+// AccountLabels supplies current published names for already-authorized group records.
+type AccountLabels interface {
+	DisplayLabels(context.Context, []account.Principal) (map[account.Principal]string, error)
+}
+
+// GroupSearchScope supplies the caller's current groups.read scopes from Platform.
+type GroupSearchScope interface {
+	ReadableGroupScopes(context.Context, account.Principal) ([]admin.Scope, error)
+}
 
 // CardField separates disclosure permission from source availability. Only
 // allowed and available fields may enter a group card; absence is not a violation.
