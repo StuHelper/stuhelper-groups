@@ -111,7 +111,7 @@ func (t *transaction) QueryList(bucket string, q g.ListQuery) ([]g.Row, error) {
 	}
 	var rows pgx.Rows
 	var e error
-	if q.GroupSearch != "" {
+	if len(q.GroupScopes) > 0 {
 		scopes, err := json.Marshal(q.GroupScopes)
 		if err != nil {
 			return nil, err
@@ -123,7 +123,7 @@ func (t *transaction) QueryList(bucket string, q g.ListQuery) ([]g.Row, error) {
      WHERE (scope.school='*' OR scope.school=data->>'school')
        AND (scope."group"='*' OR scope."group"=id)
  )
- AND (strpos(lower(data->>'name'),lower($4::text))>0 OR strpos(data->>'number',$4::text)>0)
+ AND ($4::text='' OR strpos(lower(data->>'name'),lower($4::text))>0 OR strpos(data->>'number',$4::text)>0)
  ORDER BY id COLLATE "C" ASC LIMIT $5`, bucket, q.Cursor, scopes, q.GroupSearch, q.Limit)
 	} else if q.Desc {
 		rows, e = t.tx.Query(t.ctx, `SELECT id,data,created_at FROM groups.records

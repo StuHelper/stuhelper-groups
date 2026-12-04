@@ -399,18 +399,20 @@ func (s *Service) SearchGroups(ctx context.Context, p account.Principal, cursor 
 		return out, ErrInvalid
 	}
 	list := ListQuery{Cursor: cursor, Limit: limit, GroupSearch: strings.TrimSpace(query)}
-	if list.GroupSearch != "" {
+	if s.SearchScope != nil {
 		var err error
-		if s.SearchScope == nil {
-			return out, ErrUnavailable
-		}
 		list.GroupScopes, err = s.SearchScope.ReadableGroupScopes(ctx, p)
 		if err != nil {
 			return out, err
 		}
 		if len(list.GroupScopes) == 0 {
-			return out, ErrForbidden
+			if list.GroupSearch != "" {
+				return out, ErrForbidden
+			}
+			return out, nil
 		}
+	} else if list.GroupSearch != "" {
+		return out, ErrUnavailable
 	}
 	e := s.runRead(ctx, func(tx ReadTx) error {
 		rows, e := tx.QueryList("config", list)
@@ -425,7 +427,7 @@ func (s *Service) SearchGroups(ctx context.Context, p account.Principal, cursor 
 				return e
 			}
 			if e = s.auth(ctx, p, "groups.read", c); e != nil {
-				if list.GroupSearch == "" && errors.Is(e, ErrForbidden) {
+				if len(list.GroupScopes) == 0 && errors.Is(e, ErrForbidden) {
 					continue
 				}
 				return e

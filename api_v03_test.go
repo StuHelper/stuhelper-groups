@@ -453,7 +453,7 @@ func TestGroupsSearchMatchesNamesAndMaskedNumbersWithinCurrentScope(t *testing.T
 		}
 		return page
 	}
-	for _, query := range []string{"q=mAtch&limit=1", "q=6789"} {
+	for _, query := range []string{"limit=1", "q=mAtch&limit=1", "q=6789"} {
 		page := list(query)
 		if len(page.Items) != 1 || page.Items[0].Name != "Visible Match" {
 			t.Fatal(page)
