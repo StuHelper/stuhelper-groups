@@ -4,64 +4,63 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/StuHelper/stuhelper-platform/account"
+	"log/slog"
 	"slices"
 	"time"
+
+	"github.com/StuHelper/stuhelper-platform/account"
 )
 
 // Sweep is a bounded host job for qualification deadlines and reminders. Host
 // persists its cursor and periodically starts at the beginning for new deadlines.
 func (s *Service) Sweep(ctx context.Context, g, cursor string) (string, error) {
 	next := ""
-	e := s.runPrepared(ctx, []string{"group:" + g}, func(tx *preparedTx) error {
+	unavailable := 0
+	err := s.runPrepared(ctx, []string{"group:" + g}, func(tx *preparedTx) error {
 		var c GroupConfig
-		if e := tx.Get("config", g, &c); e != nil {
-			return e
+		if err := tx.Get("config", g, &c); err != nil {
+			return err
 		}
-		rows, e := tx.List(bucket(g, "members"), cursor, 100)
-		if e != nil {
-			return e
+		rows, err := tx.List(bucket(g, "members"), cursor, 100)
+		if err != nil {
+			return err
 		}
-		keys := []factKey{}
+		keys := make([]factKey, 0, len(rows))
 		for _, row := range rows {
 			var m Member
 			if err := json.Unmarshal(row.Data, &m); err != nil {
 				return err
 			}
-			if m.State == "removed" {
-				continue
-			}
-			blocked, err := s.restricted(tx, c.ID, m.Owner)
-			if err != nil {
-				return err
-			}
-			if !blocked {
+			if m.State != "removed" {
 				keys = append(keys, factKey{m.Owner, c.School})
 			}
 		}
 		if err := tx.prepareFacts(keys); err != nil {
 			return err
 		}
-		for _, r := range rows {
-			next = r.ID
-			var m Member
-			if e = json.Unmarshal(r.Data, &m); e != nil {
-				return e
-			}
-			if m.State == "removed" {
+		unavailable = 0
+		for _, key := range keys {
+			// Leave this member unchanged. The next cycle will start from the
+			// beginning and observe fresh facts for it, regardless of this cursor.
+			if tx.cached[key].err != nil {
+				unavailable++
 				continue
 			}
-			if _, e = s.admission(ctx, tx, account.Principal{}, c, m.Owner, checkAdmission); e != nil {
-				return e
+			if _, err := s.admission(ctx, tx, account.Principal{}, c, key.owner, checkAdmission); err != nil {
+				return err
 			}
 		}
-		if len(rows) < 100 {
-			next = ""
+		next = ""
+		if len(rows) == 100 {
+			next = rows[len(rows)-1].ID
 		}
 		return nil
 	})
-	if e != nil {
-		return "", e
+	if err != nil {
+		return "", err
+	}
+	if unavailable > 0 {
+		slog.WarnContext(ctx, "group membership facts unavailable", "group", g, "members", unavailable)
 	}
 	return next, nil
 }

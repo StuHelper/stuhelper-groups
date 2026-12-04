@@ -10,6 +10,7 @@ check-generated:
 	node scripts/generate.mjs --check
 check: check-generated
 	test -n "$(STUHELPER_GROUPS_TEST_DSN)"
+	node --test koishi/*.test.mjs
 	pnpm exec stuhelper-check repository
 	node scripts/check-module.mjs
 	pnpm exec stuhelper-check docs
@@ -20,6 +21,7 @@ check: check-generated
 	pnpm exec stuhelper-check workflows
 test:
 	test -n "$(STUHELPER_GROUPS_TEST_DSN)"
+	node --test koishi/*.test.mjs
 	go test -race -count=1 ./...
 build:
 	go build ./...

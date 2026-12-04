@@ -30,7 +30,7 @@ func TestGroupFactsFiltersFieldsAtServiceBoundary(t *testing.T) {
 		if p != principal || owner != user.Key() || school != "school" {
 			t.Fatal("authorization context not preserved")
 		}
-		return g.Facts{Bound: true, StudentKnown: true, Student: true, StageKnown: true, Fields: fields}, nil
+		return g.Facts{OneBotBound: true, StudentKnown: true, Student: true, StageKnown: true, Fields: fields}, nil
 	})
 	result := command(t, f, manager, "card", g.Command{Kind: "card", Target: user.Key()})
 	if result.State != "noncompliant" || result.Detail != "获准姓名·" {
@@ -57,7 +57,7 @@ func TestGroupFactsFiltersFieldsAtServiceBoundary(t *testing.T) {
 func TestGroupFactsRejectsUnknownContradictoryAndFailedFacts(t *testing.T) {
 	f := setup(t)
 	f.s.Facts = groupFactsFunc(func(context.Context, account.Principal, string, string) (g.Facts, error) {
-		return g.Facts{Bound: true, StudentKnown: true, Student: true}, nil
+		return g.Facts{OneBotBound: true, StudentKnown: true, Student: true}, nil
 	})
 	result := command(t, f, user, "unknown", g.Command{Kind: "apply"})
 	if result.State != "awaiting_verification" {
@@ -67,7 +67,7 @@ func TestGroupFactsRejectsUnknownContradictoryAndFailedFacts(t *testing.T) {
 	for i, want := range []error{g.ErrForbidden, g.ErrUnavailable, g.ErrNotFound, context.Canceled, context.DeadlineExceeded} {
 		t.Run(want.Error(), func(t *testing.T) {
 			f.s.Facts = groupFactsFunc(func(context.Context, account.Principal, string, string) (g.Facts, error) {
-				return g.Facts{Bound: true, Student: true, StudentKnown: true, StageKnown: true, Fields: map[string]g.CardField{"name": {Allowed: true, Available: true, Value: "partial"}}}, want
+				return g.Facts{OneBotBound: true, Student: true, StudentKnown: true, StageKnown: true, Fields: map[string]g.CardField{"name": {Allowed: true, Available: true, Value: "partial"}}}, want
 			})
 			got, err := f.s.Command(ctx, manager, "g", string(rune('a'+i)), g.Command{Kind: "card", Target: user.Key()})
 			if !errors.Is(err, g.ErrUnavailable) || got.Detail != "" {

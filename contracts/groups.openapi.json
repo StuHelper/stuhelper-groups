@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "StuHelper Groups",
-    "version": "0.4.0",
+    "version": "0.6.0",
     "description": "Server-authorized QQ group services. UTC RFC3339 times, durations in seconds. Bot ingress is a trusted server Go interface."
   },
   "servers": [
@@ -2948,6 +2948,10 @@
           "require_student": {
             "type": "boolean"
           },
+          "require_qq_connect": {
+            "type": "boolean",
+            "description": "Require QQ Connect in addition to the deployed bot channel binding."
+          },
           "accept_alumni": {
             "type": "boolean"
           },
@@ -3132,6 +3136,7 @@
           "school",
           "mode",
           "require_student",
+          "require_qq_connect",
           "accept_alumni",
           "accept_temporary",
           "grace_seconds",
@@ -3204,6 +3209,10 @@
           },
           "require_student": {
             "type": "boolean"
+          },
+          "require_qq_connect": {
+            "type": "boolean",
+            "description": "Require QQ Connect in addition to the deployed bot channel binding."
           },
           "accept_alumni": {
             "type": "boolean"
@@ -3392,6 +3401,7 @@
           "school",
           "mode",
           "require_student",
+          "require_qq_connect",
           "accept_alumni",
           "accept_temporary",
           "grace_seconds",
@@ -4682,7 +4692,8 @@
             "items": {
               "type": "string",
               "enum": [
-                "qq_binding",
+                "qq_onebot",
+                "qq_connect",
                 "student_verification",
                 "alumni_not_accepted",
                 "temporary_not_accepted",
@@ -4695,24 +4706,26 @@
           "unknown_conditions": {
             "type": "array",
             "uniqueItems": true,
-            "maxItems": 2,
+            "maxItems": 3,
             "items": {
               "type": "string",
               "enum": [
+                "bot_channel",
                 "student_eligibility",
                 "student_stage"
               ]
             },
-            "description": "Required facts whose provider explicitly reported unknown. A provider failure instead returns HTTP 503 with no partial page."
+            "description": "Facts required for admission that are not yet known, including an unconfigured channel for a bot-enabled group. A provider failure instead returns HTTP 503."
           },
           "next_actions": {
             "type": "array",
             "uniqueItems": true,
-            "maxItems": 5,
+            "maxItems": 7,
             "items": {
               "type": "string",
               "enum": [
-                "bind_qq",
+                "bind_qq_onebot",
+                "bind_qq_connect",
                 "verify_student",
                 "submit_password",
                 "contact_group_admin",
@@ -4965,6 +4978,17 @@
           "accept_temporary": {
             "type": "boolean"
           },
+          "student_stage_status": {
+            "type": "string",
+            "enum": [
+              "not_required",
+              "eligible",
+              "unknown",
+              "alumni_not_accepted",
+              "temporary_not_accepted"
+            ],
+            "description": "How the caller's current student stage matches this group's rules. This field describes student stage only."
+          },
           "requires_password": {
             "type": "boolean"
           },
@@ -5003,6 +5027,7 @@
           "require_student",
           "accept_alumni",
           "accept_temporary",
+          "student_stage_status",
           "requires_password",
           "joined",
           "state"
@@ -5020,7 +5045,7 @@
           },
           "next_cursor": {
             "type": "string",
-            "description": "Last scanned group ID if another page may exist, or empty when exhausted."
+            "description": "Last returned group ID if another visible group exists, or empty when exhausted."
           }
         },
         "required": [

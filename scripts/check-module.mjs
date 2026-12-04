@@ -8,7 +8,11 @@ for(const f of files) { const s=fs.readFileSync(f,'utf8'); if (!f.startsWith('po
 const manifest=YAML.parse(fs.readFileSync('module.yaml','utf8'));
 for(const [scenario,tests] of Object.entries(manifest.scenario_tests)){
  assert(tests.length,`No test for ${scenario}`);
- for(const reference of tests){const [file,name]=reference.split('#');assert(fs.readFileSync(file,'utf8').includes(`func ${name}(`),`Missing scenario test: ${reference}`);}
+ for (const reference of tests) {
+   const [file, name] = reference.split('#');
+   const declaration = file.endsWith('.test.mjs') ? `test('${name}',` : `func ${name}(`;
+   assert(fs.readFileSync(file,'utf8').includes(declaration), `Missing scenario test: ${reference}`);
+ }
 }
 console.log('PASS: repository SQL boundary and registered scenario functions');
 

@@ -1,14 +1,14 @@
 ---
 type: index
 status: Accepted
-updated: 2026-11-21
+updated: 2026-12-04
 ---
 
 # StuHelper Groups
 
 groups 管理群配置、申请和成员资格、群规则、消息留存、举报、订阅及机器人动作。管理操作通过 platform 校验学校、群和操作能力。QQ 绑定、资格和名片字段由各来源模块提供当前事实。
 
-[OpenAPI](contracts/groups.openapi.json) 版本为 0.4.0，HTTP 接口使用 `/api/v1/groups` 前缀。Go 和 TypeScript SDK 位于 [sdk](sdk)。群内事实的后台账号查询使用独立 Go 服务。
+[OpenAPI](contracts/groups.openapi.json) 版本为 0.6.0，HTTP 接口使用 `/api/v1/groups` 前缀。Go 和 TypeScript SDK 位于 [sdk](sdk)。群内事实的后台账号查询使用独立 Go 服务。
 
 - [装配指南](docs/guide/integration.md)涵盖依赖、数据库、事件、Koishi 和 HTTP 接口。
 - [账号查询规格](docs/spec/account-query.md)列出可查字段、权限范围和分页规则。

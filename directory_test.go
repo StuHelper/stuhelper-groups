@@ -120,7 +120,7 @@ func TestGroupDirectoryDiscoveryFilteringVisibilityAndPasswordHint(t *testing.T)
 	var factCalls atomic.Int64
 	f.s.Facts = groupFactsFunc(func(_ context.Context, _ account.Principal, owner, school string) (g.Facts, error) {
 		factCalls.Add(1)
-		return g.Facts{Bound: true, StudentKnown: true, Student: owner == user.Key() && school == "buaa", StageKnown: true}, nil
+		return g.Facts{OneBotBound: true, StudentKnown: true, Student: owner == user.Key() && school == "buaa", StageKnown: true}, nil
 	})
 	before := databaseDigest(t, f)
 	page := directoryPage(t, f, user, "")
@@ -159,12 +159,8 @@ func TestGroupDirectoryDiscoveryFilteringVisibilityAndPasswordHint(t *testing.T)
 		t.Fatalf("page 1: %+v", p1)
 	}
 	p2 := directoryPage(t, f, user, "?school=buaa&limit=1&cursor="+p1.NextCursor)
-	if len(p2.Items) != 1 || p2.Items[0].ID != "buaa-freshman-2026" || p2.NextCursor != "buaa-freshman-2026" {
+	if len(p2.Items) != 1 || p2.Items[0].ID != "buaa-freshman-2026" || p2.NextCursor != "" {
 		t.Fatalf("page 2: %+v", p2)
-	}
-	p3 := directoryPage(t, f, user, "?school=buaa&limit=1&cursor="+p2.NextCursor)
-	if len(p3.Items) != 0 || p3.NextCursor != "" {
-		t.Fatalf("page 3: %+v", p3)
 	}
 
 	// Per-group blacklist hides that group; global blacklist returns 403.
@@ -193,7 +189,7 @@ func TestGroupDirectoryValidationSDKAndFailureBoundaries(t *testing.T) {
 	// Legacy JSON configuration omitting optional B-01 fields remains valid and defaults to non-discoverable.
 	legacyBody := map[string]any{
 		"id": "legacy-json", "school": "school", "name": "兼容配置群", "mode": "before",
-		"require_student": true, "accept_alumni": false, "accept_temporary": false,
+		"require_student": true, "require_qq_connect": false, "accept_alumni": false, "accept_temporary": false,
 		"grace_seconds": 3600, "reminder_seconds": 600, "retention_seconds": 0,
 		"card_template": "", "auto_card": false, "check_card": false, "remind_card": false,
 		"dice_sides": 0, "mute_probability": 0, "mute_seconds": 0, "cooldown_seconds": 0, "pity": 0,

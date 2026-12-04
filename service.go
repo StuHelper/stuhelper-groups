@@ -93,10 +93,16 @@ func (s *Service) audit(tx Tx, p account.Principal, g, kind, target, result stri
 	return tx.Put(bucket(g, "audit"), uuid.NewString(), map[string]any{"actor": actor, "action": kind, "target": target, "result": result, "time": s.now()})
 }
 
+const idempotencyWindow = 24 * time.Hour
+
+func receiptIsCurrent(created, now time.Time, maxAge time.Duration) bool {
+	return !created.IsZero() && now.Before(created.Add(maxAge))
+}
+
 type receipt struct {
 	Digest    string
 	Result    json.RawMessage
-	CreatedAt time.Time `json:"created_at,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 func validKey(v string) bool {
@@ -111,16 +117,12 @@ func validKey(v string) bool {
 	return true
 }
 
-func replay(tx ReadTx, owner, operation, object, key string, input, out any) (bool, error) {
-	hit, err := replayReceipt(tx, hash([]string{owner, operation, object, key}), input, out)
-	if hit || err != nil {
-		return hit, err
-	}
-	// Legacy receipts have only the digest to identify the original operation.
-	return replayReceipt(tx, hash([]string{owner, key}), input, out)
+func (s *Service) replay(tx ReadTx, owner, operation, object, key string, input, out any) (bool, error) {
+	id := hash([]string{owner, operation, object, key})
+	return s.replayReceipt(tx, id, time.Time{}, input, out)
 }
 
-func replayReceipt(tx ReadTx, id string, input, out any) (bool, error) {
+func (s *Service) replayReceipt(tx ReadTx, id string, batchStart time.Time, input, out any) (bool, error) {
 	var r receipt
 	e := tx.Get("receipts", id, &r)
 	if errors.Is(e, ErrNotFound) {
@@ -128,6 +130,9 @@ func replayReceipt(tx ReadTx, id string, input, out any) (bool, error) {
 	}
 	if e != nil {
 		return false, e
+	}
+	if !receiptIsCurrent(r.CreatedAt, s.now(), idempotencyWindow) || r.CreatedAt.Before(batchStart) {
+		return false, nil
 	}
 	if r.Digest != hash(input) {
 		return false, NewErrorDetail(ErrConflict, "idempotency_mismatch", "", 0)
@@ -256,6 +261,9 @@ func (s *Service) queue(ctx context.Context, tx Tx, p account.Principal, c Group
 	if !c.BotEnabled {
 		return Result{}, NewErrorDetail(ErrDisabled, "bot_disabled", "bot_enabled", 0)
 	}
+	if (cap == "groups.messages.send" || cap == "groups.messages.recall") && (s.Bot == nil || s.botPlatform(c.ID) == "") {
+		return Result{}, ErrDisabled
+	}
 	pending, e := tx.PendingActions(c.ID)
 	if e != nil {
 		return Result{}, e
@@ -341,7 +349,7 @@ func (s *Service) Command(ctx context.Context, p account.Principal, g, key strin
 			Group   string
 			Command Command
 		}{g, cmd}
-		ok, e := replay(tx, p.Key(), "command", g, key, input, &out)
+		ok, e := s.replay(tx, p.Key(), "command", g, key, input, &out)
 		if e != nil || ok {
 			return e
 		}
@@ -365,7 +373,7 @@ func (s *Service) executeAnalyze(ctx context.Context, p account.Principal, g, ke
 		if e := s.auth(ctx, p, "groups.read", c); e != nil {
 			return e
 		}
-		ok, e := replay(tx, p.Key(), "command", g, key, input, &out)
+		ok, e := s.replay(tx, p.Key(), "command", g, key, input, &out)
 		if e != nil || ok {
 			replayed = ok
 			return e
@@ -419,7 +427,7 @@ func (s *Service) executeAnalyze(ctx context.Context, p account.Principal, g, ke
 		if e := s.auth(ctx, p, "groups.read", c); e != nil {
 			return e
 		}
-		ok, e := replay(tx, p.Key(), "command", g, key, input, &out)
+		ok, e := s.replay(tx, p.Key(), "command", g, key, input, &out)
 		if e != nil || ok {
 			return e
 		}
@@ -694,7 +702,7 @@ type Blacklist struct {
 
 func (s *Service) eligible(ctx context.Context, tx Tx, c GroupConfig, m Member) (bool, error) {
 	result, e := s.assessEligibility(ctx, tx, c, m, nil)
-	return e == nil && result.state == "eligible", e
+	return e == nil && result.state == eligible, e
 }
 
 type admissionTrigger int
@@ -706,12 +714,11 @@ const (
 )
 
 // Stored separately from the public Member response, for this membership only.
-type admissionHistory struct{ Admitted, Muted bool }
+type admissionHistory struct {
+	Admitted, Muted, MutePending bool
+}
 
 func (s *Service) admission(ctx context.Context, tx Tx, p account.Principal, c GroupConfig, owner string, trigger admissionTrigger) (Result, error) {
-	return s.admissionWithFacts(ctx, tx, p, c, owner, trigger, nil)
-}
-func (s *Service) admissionWithFacts(ctx context.Context, tx Tx, p account.Principal, c GroupConfig, owner string, trigger admissionTrigger, cache map[factKey]Facts) (Result, error) {
 	out := Result{}
 	if !valid(owner, 2048) {
 		return out, ErrInvalid
@@ -734,6 +741,16 @@ func (s *Service) admissionWithFacts(ctx context.Context, tx Tx, p account.Princ
 		}
 		m = Member{Owner: owner, State: "requested"}
 	}
+	assessment, e := s.assessEligibility(ctx, tx, c, m, nil)
+	if e != nil {
+		return out, e
+	}
+	if assessment.state == closed {
+		if fresh {
+			return Result{State: "removed"}, nil
+		}
+		return s.endClosedMembership(tx, c.ID, m.Owner)
+	}
 	joinedNow := trigger == joinAdmission && !m.Joined
 	var history admissionHistory
 	if m.Joined {
@@ -741,33 +758,27 @@ func (s *Service) admissionWithFacts(ctx context.Context, tx Tx, p account.Princ
 		if err != nil && !errors.Is(err, ErrNotFound) {
 			return out, err
 		}
-		// Existing restored members were already admitted before this marker existed.
-		if errors.Is(err, ErrNotFound) && m.State == "restored" {
-			history.Admitted = true
-		}
 	}
 	if joinedNow {
 		m.Joined = true
 		m.State = "requested"
 		m.Deadline = time.Time{}
 		m.Reminder = time.Time{}
+		history.MutePending = c.Mode == "muted"
 		if err := tx.Delete(bucket(c.ID, "admissions"), owner); err != nil {
 			return out, err
 		}
 	}
 	previous := m.State
-	assessment, e := s.assessEligibility(ctx, tx, c, m, cache)
-	ok := assessment.state == "eligible"
-	if e != nil {
-		return out, e
-	}
 	switch {
 	case m.Exempt:
 		m.State = "exempt"
-	case ok:
+		history.MutePending = false
+	case assessment.state == eligible:
 		m.State = "restored"
 		m.Deadline = time.Time{}
 		m.Extended = false
+		history.MutePending = false
 		if !m.Joined && previous != "restored" && c.Mode == "before" {
 			if _, e := s.queue(ctx, tx, p, c, Command{Kind: "approve", Target: owner}, "admission"); e != nil {
 				return out, e
@@ -789,7 +800,7 @@ func (s *Service) admissionWithFacts(ctx context.Context, tx Tx, p account.Princ
 		m.State = "awaiting_verification"
 		m.Deadline = time.Time{}
 		m.Reminder = time.Time{}
-	default:
+	case assessment.state == ineligible:
 		if m.Deadline.IsZero() {
 			m.State = "grace"
 			m.Deadline = s.now().Add(time.Duration(c.GraceSeconds) * time.Second)
@@ -816,12 +827,13 @@ func (s *Service) admissionWithFacts(ctx context.Context, tx Tx, p account.Princ
 			}
 			m.Reminder = s.now()
 		}
-		if joinedNow && c.Mode == "muted" {
+		if history.MutePending && c.Mode == "muted" && m.State != "removal_pending" {
 			if _, e := s.queue(ctx, tx, p, c, Command{Kind: "mute", Target: owner, Seconds: c.GraceSeconds, Text: "admission"}, "admission"); e != nil {
 				return out, e
 			}
 			history.Muted = true
 		}
+		history.MutePending = false
 	}
 	if m.Joined {
 		if err := tx.Put(bucket(c.ID, "admissions"), owner, history); err != nil {
@@ -831,6 +843,17 @@ func (s *Service) admissionWithFacts(ctx context.Context, tx Tx, p account.Princ
 	out.State = m.State
 	return out, tx.Put(bucket(c.ID, "members"), owner, m)
 }
+func (s *Service) endClosedMembership(tx Tx, group, owner string) (Result, error) {
+	out := Result{State: "removed"}
+	if err := tx.Delete(bucket(group, "admissions"), owner); err != nil {
+		return out, err
+	}
+	if err := s.audit(tx, account.Principal{}, group, "account_closure", owner, out.State); err != nil {
+		return out, err
+	}
+	return out, tx.Put(bucket(group, "members"), owner, Member{Owner: owner, State: out.State})
+}
+
 func (s *Service) random(n int64) (int64, error) {
 	if s.Random != nil {
 		return s.Random(n)
