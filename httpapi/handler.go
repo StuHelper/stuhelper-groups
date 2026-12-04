@@ -58,6 +58,30 @@ func Handler(s *g.Service, identity Identity) http.Handler {
 			fn(w, r, p)
 		}
 	}
+	mux.HandleFunc("GET /api/v1/groups/operations/archive-settings", wrap(func(w http.ResponseWriter, r *http.Request, p account.Principal) {
+		if r.URL.RawQuery != "" {
+			write(w, nil, g.ErrInvalid)
+			return
+		}
+		value, err := s.ArchiveSettings(r.Context(), p)
+		write(w, value, err)
+	}))
+	mux.HandleFunc("PUT /api/v1/groups/operations/archive-settings", wrap(func(w http.ResponseWriter, r *http.Request, p account.Principal) {
+		if r.URL.RawQuery != "" {
+			write(w, nil, g.ErrInvalid)
+			return
+		}
+		var input g.ArchiveSettingsInput
+		if err := decode(w, r, "ArchiveSettingsInput", &input); err != nil {
+			write(w, nil, err)
+			return
+		}
+		value, err := s.UpdateArchiveSettings(r.Context(), p, r.Header.Get("Idempotency-Key"), input)
+		write(w, value, err)
+	}))
+	workerArchiveSettings := ArchiveSettingsWorkerHandler(s, nil)
+	mux.Handle("GET /api/v1/groups/operations/archive-settings/worker", workerArchiveSettings)
+	mux.Handle("POST /api/v1/groups/operations/archive-settings/worker", workerArchiveSettings)
 	mux.HandleFunc("GET /api/v1/groups/me", wrap(func(w http.ResponseWriter, r *http.Request, p account.Principal) {
 		cursor, limit, e := pagination(r)
 		if e != nil {
@@ -208,6 +232,41 @@ func Handler(s *g.Service, identity Identity) http.Handler {
 	handleGroupPage(mux, wrap, "GET /api/v1/groups/{group}/audit", s.Audits)
 	return mux
 }
+
+// ArchiveSettingsWorkerHandler serves the worker policy and acknowledgment route.
+func ArchiveSettingsWorkerHandler(service *g.Service, authenticate func(*http.Request) error) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if authenticate == nil {
+			write(w, nil, g.ErrUnauthenticated)
+			return
+		}
+		if err := authenticate(r); err != nil {
+			write(w, nil, err)
+			return
+		}
+		if r.URL.RawQuery != "" {
+			write(w, nil, g.ErrInvalid)
+			return
+		}
+		if r.Method == http.MethodPost {
+			var input g.ArchiveWorkerAck
+			if err := decode(w, r, "ArchiveWorkerAck", &input); err != nil {
+				write(w, nil, err)
+				return
+			}
+			if err := service.AcknowledgeArchiveWorker(r.Context(), input); err != nil {
+				write(w, nil, err)
+				return
+			}
+			w.Header().Set("Cache-Control", "no-store")
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		value, err := service.ArchiveSettingsForWorker(r.Context())
+		write(w, value, err)
+	})
+}
+
 func optionalBool(r *http.Request, name string) (*bool, error) {
 	raw, exists := r.URL.Query()[name]
 	if !exists {

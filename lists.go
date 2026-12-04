@@ -209,7 +209,9 @@ func listRecords[T any](s *Service, ctx context.Context, p account.Principal, g,
 		capability = "groups.configure"
 	}
 	e := s.runRead(ctx, func(tx ReadTx) error {
-		if e := tx.Get("config", g, &c); e != nil {
+		if collection == "audit" && g == "*" {
+			c = archiveSettingsScope()
+		} else if e := tx.Get("config", g, &c); e != nil {
 			return e
 		}
 		if e := s.auth(ctx, p, capability, c); e != nil {

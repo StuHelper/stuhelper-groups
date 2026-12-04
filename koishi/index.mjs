@@ -53,6 +53,7 @@ export function createGroupRuntime(options) {
   const propagate = options.sleep ?? pause;
   let source = options.initialConfig ?? readConfig();
   let config = parseGroupConfig(source);
+  let remoteSettings;
   const store = new GroupStore(directory, config.capacityMiB);
   let stopped = false;
   let activeActions = 0;
@@ -91,6 +92,10 @@ export function createGroupRuntime(options) {
   }
 
   const policyFor = scope => config.policies.get(scope) ?? config.defaults;
+  const archiveSettings = () => {
+    if (!options.managedArchiveSettings) return config;
+    return remoteSettings && performance.now() < remoteSettings.expires ? remoteSettings : undefined;
+  };
   const isAdmin = event => config.admins.has(scopeKey(event.platform, event.botId, event.memberId));
   function activeRoom(scope) {
     const room = store.room(scope);
@@ -99,8 +104,8 @@ export function createGroupRuntime(options) {
 
   function setMembership(event, joined) {
     if (!event || stopped) return;
-    const policy = config.enrollment;
-    const auto = policy.enabled && policy.platforms.has(event.platform) && now() <= policy.until;
+    const policy = archiveSettings()?.enrollment;
+    const auto = !!policy?.enabled && policy.platforms.has(event.platform) && now() <= policy.until;
     store.membership(event, joined, auto, now());
   }
 
@@ -293,16 +298,39 @@ export function createGroupRuntime(options) {
       configRejected = true;
     }
   }, 5000).unref();
-  const cleanup = setInterval(() => {
-    const days = config.retentionDays;
-    if (days === null) return;
+  function pruneArchive() {
+    const days = archiveSettings()?.retentionDays;
+    if (days == null || stopped) return;
     try { store.prune(now(), days); } catch (error) {
       log('archive retention failed', codeOf(error) ?? 'unknown');
     }
-  }, 60000).unref();
+  }
+  const cleanup = setInterval(pruneArchive, 60000).unref();
 
   return {
-    store, refresh, incoming, admission,
+    store, refresh, incoming, admission, pruneArchive,
+    prepareArchiveSettings(policy) {
+      if (!options.managedArchiveSettings || stopped) return;
+      if (!store.acceptArchiveSettings(policy.revision, fingerprint(JSON.stringify(policy)))) return;
+      if (remoteSettings?.revision !== policy.revision) remoteSettings = undefined;
+      return leaseMs => {
+        if (stopped) return false;
+        remoteSettings = {
+          revision: policy.revision,
+          retentionDays: policy.retentionDays,
+          enrollment: { ...policy.enrollment, platforms: new Set(policy.enrollment.platforms) },
+          expires: performance.now() + leaseMs,
+        };
+        return true;
+      };
+    },
+    pauseArchiveSettings() { remoteSettings = undefined; },
+    archiveSettingsStatus() {
+      if (!options.managedArchiveSettings) return { state: 'local', revision: null };
+      const current = archiveSettings();
+      if (!current?.revision) return { state: 'paused', revision: null };
+      return { state: 'active', revision: current.revision };
+    },
     setMembership: (event, joined) => setMembership(event, joined),
     arrived: event => { if (event?.memberId && !stopped) store.memberJoined(event.scope, event.memberId); },
     recall: event => { if (event?.externalId && !stopped) store.recalled(event.scope, event.externalId); },

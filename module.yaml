@@ -142,6 +142,9 @@ scenario_tests:
   QQ-13:
     - audit_admission_test.go#TestAdmissionUsesDeployedChannelAndOptionalConnect
   QQ-14:
+    - archive_settings_test.go#TestArchiveSettingsAreGlobalRevisionedAndAudited
+    - archive_settings_test.go#TestArchiveWorkerRejectsUpdatePolicyClaims
+    - koishi/archive-settings.test.mjs#TestArchiveSettingsReachIndependentWorkerAndFailClosed
     - koishi/runtime.test.mjs#TestLocalArchiveWhitelistAndDeduplication
     - koishi/runtime.test.mjs#TestLocalArchiveRetentionCanBePausedAndResumed
     - koishi/runtime.test.mjs#TestLocalArchiveCapacityCanBeRemoved

@@ -2200,11 +2200,318 @@
         },
         "description": "Authenticated user discovery directory for managed QQ groups with discoverable=true. Groups requiring student verification are visible only when the caller currently holds valid campus eligibility in that school; groups without student requirement remain publicly discoverable to authenticated users. Discloses only masked group numbers, admission summary and the caller's own joined/state."
       }
+    },
+    "/api/v1/groups/operations/archive-settings": {
+      "get": {
+        "operationId": "getArchiveSettings",
+        "description": "Read the platform-wide group archive policy.",
+        "responses": {
+          "200": {
+            "description": "Current revision. Revision 0 indicates that no policy has been saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveSettingsRead"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unexpected query parameters or invalid input.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid authentication.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current identity is not authorized to read this policy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The policy authority is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateArchiveSettings",
+        "description": "Publish the group archive policy for the worker. Records an audit entry and emits a revision event.",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArchiveSettingsInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Current revision. Revision 0 indicates that no policy has been saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid authentication.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current identity is not authorized to read this policy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The policy authority is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid policy or idempotency key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision mismatch or idempotency key reuse.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request does not match the policy schema.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/groups/operations/archive-settings/worker": {
+      "get": {
+        "operationId": "readArchiveSettingsForWorker",
+        "description": "Fetch a revision for the independently deployed archive worker, using its dedicated read-only credential.",
+        "security": [
+          {
+            "archiveWorkerBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current revision. Revision 0 indicates that no policy has been saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unexpected query parameters or invalid input.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid authentication.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The host denies worker policy access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The policy authority is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "acknowledgeArchiveSettingsWorker",
+        "description": "Report the effective policy revision accepted by the archive worker. This credential cannot update settings.",
+        "security": [
+          {
+            "archiveWorkerBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArchiveWorkerAck"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "The worker observation was recorded."
+          },
+          "400": {
+            "description": "Unexpected query parameters or invalid input.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid authentication.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The host denies worker policy access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The worker must fetch the current revision before acknowledging it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid acknowledgment body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The policy authority is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "securitySchemes": {
       "bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      },
+      "archiveWorkerBearer": {
         "type": "http",
         "scheme": "bearer"
       }
@@ -5123,6 +5430,171 @@
           "reason": {
             "type": "string",
             "description": "Human-readable explanation in Chinese."
+          }
+        }
+      },
+      "ArchiveEnrollmentSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "enabled",
+          "platforms",
+          "until"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "platforms": {
+            "type": "array",
+            "maxItems": 2,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "qq",
+                "onebot"
+              ]
+            }
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "A future cutoff and at least one platform are required when enabling automatic enrollment."
+          }
+        }
+      },
+      "ArchiveSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "revision",
+          "automatic_enrollment",
+          "retention_days"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "automatic_enrollment": {
+            "$ref": "#/components/schemas/ArchiveEnrollmentSettings"
+          },
+          "retention_days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365,
+            "nullable": true,
+            "description": "Archive retention in days. Null suspends automatic cleanup."
+          }
+        }
+      },
+      "ArchiveSettingsInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expected_revision",
+          "automatic_enrollment",
+          "retention_days"
+        ],
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "automatic_enrollment": {
+            "$ref": "#/components/schemas/ArchiveEnrollmentSettings"
+          },
+          "retention_days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365,
+            "nullable": true,
+            "description": "Archive retention in days. Null suspends automatic cleanup."
+          }
+        }
+      },
+      "ArchiveSettingsRead": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "revision",
+          "automatic_enrollment",
+          "retention_days",
+          "worker"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "automatic_enrollment": {
+            "$ref": "#/components/schemas/ArchiveEnrollmentSettings"
+          },
+          "retention_days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365,
+            "nullable": true,
+            "description": "Archive retention in days. Null suspends automatic cleanup."
+          },
+          "worker": {
+            "$ref": "#/components/schemas/ArchiveWorkerStatus"
+          }
+        }
+      },
+      "ArchiveWorkerAck": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "revision"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        }
+      },
+      "ArchiveWorkerStatus": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "reported_revision",
+          "reported_at"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "unreported",
+              "awaiting_policy",
+              "behind",
+              "applied",
+              "stale"
+            ]
+          },
+          "reported_revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "nullable": true
+          },
+          "reported_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
           }
         }
       }
