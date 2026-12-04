@@ -339,6 +339,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/groups/operations/archive-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Read the platform-wide group archive policy. */
+        get: operations["getArchiveSettings"];
+        /** @description Publish the group archive policy for the worker. Records an audit entry and emits a revision event. */
+        put: operations["updateArchiveSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/operations/archive-settings/worker": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Fetch a revision for the independently deployed archive worker, using its dedicated read-only credential. */
+        get: operations["readArchiveSettingsForWorker"];
+        put?: never;
+        /** @description Report the effective policy revision accepted by the archive worker. This credential cannot update settings. */
+        post: operations["acknowledgeArchiveSettingsWorker"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1226,6 +1262,49 @@ export interface components {
             reason_code: string;
             /** @description Human-readable explanation in Chinese. */
             reason: string;
+        };
+        ArchiveEnrollmentSettings: {
+            enabled: boolean;
+            platforms: ("qq" | "onebot")[];
+            /**
+             * Format: date-time
+             * @description A future cutoff and at least one platform are required when enabling automatic enrollment.
+             */
+            until: string | null;
+        };
+        ArchiveSettings: {
+            /** Format: int64 */
+            revision: number;
+            automatic_enrollment: components["schemas"]["ArchiveEnrollmentSettings"];
+            /** @description Archive retention in days. Null suspends automatic cleanup. */
+            retention_days: number | null;
+        };
+        ArchiveSettingsInput: {
+            /** Format: int64 */
+            expected_revision: number;
+            automatic_enrollment: components["schemas"]["ArchiveEnrollmentSettings"];
+            /** @description Archive retention in days. Null suspends automatic cleanup. */
+            retention_days: number | null;
+        };
+        ArchiveSettingsRead: {
+            /** Format: int64 */
+            revision: number;
+            automatic_enrollment: components["schemas"]["ArchiveEnrollmentSettings"];
+            /** @description Archive retention in days. Null suspends automatic cleanup. */
+            retention_days: number | null;
+            worker: components["schemas"]["ArchiveWorkerStatus"];
+        };
+        ArchiveWorkerAck: {
+            /** Format: int64 */
+            revision: number;
+        };
+        ArchiveWorkerStatus: {
+            /** @enum {string} */
+            state: "unreported" | "awaiting_policy" | "behind" | "applied" | "stale";
+            /** Format: int64 */
+            reported_revision: number | null;
+            /** Format: date-time */
+            reported_at: string | null;
         };
     };
     responses: never;
@@ -2743,6 +2822,274 @@ export interface operations {
                 };
             };
             /** @description groups_unavailable: Database or fact provider is unavailable, or an upstream result cannot be verified. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getArchiveSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current revision. Revision 0 indicates that no policy has been saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveSettingsRead"];
+                };
+            };
+            /** @description Unexpected query parameters or invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid authentication. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Current identity is not authorized to read this policy. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The policy authority is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateArchiveSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArchiveSettingsInput"];
+            };
+        };
+        responses: {
+            /** @description Current revision. Revision 0 indicates that no policy has been saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveSettings"];
+                };
+            };
+            /** @description Invalid policy or idempotency key. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid authentication. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Current identity is not authorized to read this policy. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Revision mismatch or idempotency key reuse. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request does not match the policy schema. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The policy authority is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    readArchiveSettingsForWorker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current revision. Revision 0 indicates that no policy has been saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveSettings"];
+                };
+            };
+            /** @description Unexpected query parameters or invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid authentication. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The host denies worker policy access. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The policy authority is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    acknowledgeArchiveSettingsWorker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArchiveWorkerAck"];
+            };
+        };
+        responses: {
+            /** @description The worker observation was recorded. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unexpected query parameters or invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid authentication. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The host denies worker policy access. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The worker must fetch the current revision before acknowledging it. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid acknowledgment body. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The policy authority is unavailable. */
             503: {
                 headers: {
                     [name: string]: unknown;

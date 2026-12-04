@@ -21,6 +21,7 @@ const schema = [
   'CREATE INDEX IF NOT EXISTS admissions_member ON admissions(scope,member,time DESC)',
   'CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, scope TEXT NOT NULL, actor TEXT NOT NULL, kind TEXT NOT NULL, time INTEGER NOT NULL, event_id TEXT UNIQUE)',
   'CREATE INDEX IF NOT EXISTS audit_expiry ON audit(time)',
+  'CREATE TABLE IF NOT EXISTS archive_settings_revision (id INTEGER PRIMARY KEY CHECK(id = 1), revision INTEGER NOT NULL, digest TEXT NOT NULL)',
 ];
 
 function openArchive(directory) {
@@ -79,6 +80,16 @@ export class GroupStore {
       this.statements.set(query, stmt);
     }
     return stmt;
+  }
+
+  acceptArchiveSettings(revision, digest) {
+    return this.transaction(() => {
+      const prior = this.sql('SELECT revision,digest FROM archive_settings_revision WHERE id=1').get();
+      if (prior && revision <= prior.revision) return revision === prior.revision && digest === prior.digest;
+      this.sql('INSERT INTO archive_settings_revision VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,digest=excluded.digest')
+        .run(revision, digest);
+      return true;
+    });
   }
 
   transaction(callback) {
