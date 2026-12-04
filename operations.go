@@ -576,7 +576,7 @@ func (s *Service) Recover(ctx context.Context, g, cursor string) (string, error)
 }
 func (s *Service) manageAction(ctx context.Context, tx Tx, p account.Principal, c GroupConfig, cmd Command) (Result, error) {
 	var out Result
-	if !valid(cmd.Target, 2048) || !validText(cmd.Text, 2048) {
+	if !valid(cmd.Target, 2048) {
 		return out, ErrInvalid
 	}
 	var a Action

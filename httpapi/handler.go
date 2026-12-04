@@ -104,12 +104,12 @@ func Handler(s *g.Service, identity Identity) http.Handler {
 		write(w, v, e)
 	}))
 	mux.HandleFunc("GET /api/v1/groups", wrap(func(w http.ResponseWriter, r *http.Request, p account.Principal) {
-		cursor, limit, e := pagination(r)
+		cursor, limit, e := pagination(r, "q")
 		if e != nil {
 			write(w, nil, e)
 			return
 		}
-		v, e := s.Groups(r.Context(), p, cursor, limit)
+		v, e := s.SearchGroups(r.Context(), p, cursor, limit, r.URL.Query().Get("q"))
 		write(w, v, e)
 	}))
 	mux.HandleFunc("GET /api/v1/groups/{group}/progress", wrap(func(w http.ResponseWriter, r *http.Request, p account.Principal) {
@@ -162,6 +162,10 @@ func Handler(s *g.Service, identity Identity) http.Handler {
 		q := r.URL.Query()
 		v, e := s.QueryActions(r.Context(), p, r.PathValue("group"), g.ActionQuery{Cursor: cursor, Limit: limit, Order: q.Get("order"), State: q.Get("state"), Kind: q.Get("kind")})
 		write(w, v, e)
+	}))
+	mux.HandleFunc("GET /api/v1/groups/{group}/actions/{action}", wrap(func(w http.ResponseWriter, r *http.Request, p account.Principal) {
+		action, err := s.ReadAction(r.Context(), p, r.PathValue("group"), r.PathValue("action"))
+		write(w, action, err)
 	}))
 	mux.HandleFunc("GET /api/v1/groups/{group}/reports", wrap(func(w http.ResponseWriter, r *http.Request, p account.Principal) {
 		cursor, limit, e := pagination(r, "state", "order")

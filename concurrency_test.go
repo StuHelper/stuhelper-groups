@@ -101,7 +101,7 @@ func TestReadOnlyLockFreePreFetchAndCrossGroupIsolation(t *testing.T) {
 	}
 
 	// 2. Writes on another group g2 AND writes on group g complete without waiting on AI.Analyze.
-	if _, e := f.s.Command(readCtx, root, "g2", "warn-g2", g.Command{Kind: "warn", Target: user.Key(), Text: "independent"}); e != nil {
+	if _, e := f.s.Command(readCtx, root, "g2", "warn-g2", g.Command{Kind: "warn", Target: user.Key()}); e != nil {
 		t.Fatalf("g2 write blocked by g analyze: %v", e)
 	}
 	// Resolve rep1 concurrently before AI finishes: post-AI state check must detect resolution and return ErrConflict.
@@ -174,7 +174,7 @@ func TestSweepPreFetchesFactsOutsideLockAndMultiGroupLocksNeverDeadlock(t *testi
 
 	opCtx, cancelOp := context.WithTimeout(ctx, 2*time.Second)
 	defer cancelOp()
-	if _, e := f.s.Command(opCtx, root, "g-beta", "beta-warn", g.Command{Kind: "warn", Target: user.Key(), Text: "unblocked"}); e != nil {
+	if _, e := f.s.Command(opCtx, root, "g-beta", "beta-warn", g.Command{Kind: "warn", Target: user.Key()}); e != nil {
 		t.Fatalf("g-beta write blocked while g-alpha Sweep awaited GroupFacts: %v", e)
 	}
 	if _, e := f.s.Groups(opCtx, root, "", 10); e != nil {
@@ -200,7 +200,6 @@ func TestSweepPreFetchesFactsOutsideLockAndMultiGroupLocksNeverDeadlock(t *testi
 			_, err := f.s.Blacklists(ctx, root, fmt.Sprintf("multi-blk-%d", i), g.BlacklistInput{
 				Groups: orders[i%len(orders)],
 				Target: fmt.Sprintf("target-%d", i%4),
-				Reason: "concurrent-multi-group",
 				Remove: i%5 == 0,
 			})
 			errs <- err
@@ -311,7 +310,7 @@ func TestRevalidateGroupsDiscoveredDuringFanoutAndConsume(t *testing.T) {
 			}
 		}
 		command(t, f, root, "subscribe-a", g.Command{Kind: "subscribe", Receiver: "recv-a", Enabled: true})
-		a := command(t, f, manager, "warn-expand", g.Command{Kind: "warn", Target: user.Key(), Text: "reason"})
+		a := command(t, f, manager, "warn-expand", g.Command{Kind: "warn", Target: user.Key()})
 		if _, err := f.s.Execute(ctx, "g", a.ID); err != nil {
 			t.Fatal(err)
 		}

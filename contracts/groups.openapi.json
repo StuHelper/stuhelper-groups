@@ -580,6 +580,15 @@
               "maximum": 100,
               "default": 50
             }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "description": "Case-insensitive group name substring or substring of the displayed masked number.",
+            "schema": {
+              "type": "string",
+              "maxLength": 180
+            }
           }
         ],
         "responses": {
@@ -1002,6 +1011,96 @@
           }
         },
         "description": "Ascending record ID in bytewise (C collation) order; cursor is the last scanned ID. Current authorization and retention are checked on every page. Empty items with next_cursor may occur after filtering."
+      }
+    },
+    "/api/v1/groups/{group}/actions/{action}": {
+      "get": {
+        "operationId": "getGroupAction",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          {
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current group action.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Action"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "groups_invalid_request: Malformed JSON, invalid pagination or missing/invalid idempotency key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "groups_unauthenticated: Missing or invalid authenticated identity.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "groups_forbidden: Current identity cannot perform this operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "groups_not_found: Requested group, member, message or related object does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "groups_unavailable: Database, authorization or fact provider is unavailable, or an upstream result cannot be verified.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "Return the current receipt for one group action after rechecking group access."
       }
     },
     "/api/v1/groups/{group}/reports": {
@@ -2420,7 +2519,6 @@
         "required": [
           "groups",
           "target",
-          "reason",
           "seconds",
           "remove"
         ],
@@ -2439,10 +2537,6 @@
             "type": "string",
             "maxLength": 2048
           },
-          "reason": {
-            "type": "string",
-            "maxLength": 2048
-          },
           "seconds": {
             "type": "integer",
             "format": "int64",
@@ -2452,7 +2546,8 @@
           "remove": {
             "type": "boolean"
           }
-        }
+        },
+        "description": "Apply or remove a blacklist entry for the specified groups. Records the actor, scope, target, action, outcome and time automatically."
       },
       "Member": {
         "type": "object",
@@ -2507,6 +2602,10 @@
           },
           "joined": {
             "type": "boolean"
+          },
+          "display_label": {
+            "type": "string",
+            "description": "Current published profile nickname when available. Resolved after authorizing the group list."
           }
         },
         "required": [
@@ -2565,6 +2664,14 @@
             "type": "string",
             "format": "date-time",
             "description": "Execution lease deadline; present only while executing."
+          },
+          "actor_display_label": {
+            "type": "string",
+            "description": "Current published profile nickname when available. Resolved after authorizing the group list."
+          },
+          "target_display_label": {
+            "type": "string",
+            "description": "Current published profile nickname when available. Resolved after authorizing the group list."
           }
         },
         "required": [
@@ -2666,6 +2773,14 @@
           },
           "id": {
             "type": "string"
+          },
+          "reporter_display_label": {
+            "type": "string",
+            "description": "Current published profile nickname when available. Resolved after authorizing the group list."
+          },
+          "target_display_label": {
+            "type": "string",
+            "description": "Current published profile nickname when available. Resolved after authorizing the group list."
           }
         },
         "required": [
@@ -2701,6 +2816,10 @@
           },
           "id": {
             "type": "string"
+          },
+          "display_label": {
+            "type": "string",
+            "description": "Current published profile nickname when available. Resolved after authorizing the group list."
           }
         },
         "required": [
@@ -2813,9 +2932,6 @@
           "id": {
             "type": "string"
           },
-          "reason": {
-            "type": "string"
-          },
           "until": {
             "type": "string",
             "format": "date-time"
@@ -2830,11 +2946,14 @@
           "updated": {
             "type": "string",
             "format": "date-time"
+          },
+          "display_label": {
+            "type": "string",
+            "description": "Current published profile nickname when available. Resolved after authorizing the group list."
           }
         },
         "required": [
           "id",
-          "reason",
           "until",
           "permanent"
         ],
@@ -2864,9 +2983,6 @@
           "enabled": {
             "type": "boolean"
           },
-          "reason": {
-            "type": "string"
-          },
           "created": {
             "type": "string",
             "format": "date-time"
@@ -2877,11 +2993,14 @@
           },
           "id": {
             "type": "string"
+          },
+          "display_label": {
+            "type": "string",
+            "description": "Current published profile nickname when available. Resolved after authorizing the group list."
           }
         },
         "required": [
           "enabled",
-          "reason",
           "id"
         ],
         "additionalProperties": false
@@ -3854,11 +3973,6 @@
             "minLength": 1,
             "maxLength": 2048
           },
-          "text": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 8192
-          },
           "seconds": {
             "type": "integer",
             "format": "int64",
@@ -3869,7 +3983,6 @@
         "required": [
           "kind",
           "target",
-          "text",
           "seconds"
         ],
         "description": "Management command; requires current group-scoped capability."
@@ -3888,17 +4001,11 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 2048
-          },
-          "text": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 8192
           }
         },
         "required": [
           "kind",
-          "target",
-          "text"
+          "target"
         ],
         "description": "Management command; requires current group-scoped capability."
       },
@@ -3916,17 +4023,11 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 2048
-          },
-          "text": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 8192
           }
         },
         "required": [
           "kind",
-          "target",
-          "text"
+          "target"
         ],
         "description": "Management command; revokes member exemption and re-evaluates current admission eligibility."
       },
@@ -3944,17 +4045,11 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 2048
-          },
-          "text": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 8192
           }
         },
         "required": [
           "kind",
-          "target",
-          "text"
+          "target"
         ],
         "description": "Management command; requires current group-scoped capability."
       },
@@ -3978,11 +4073,6 @@
             "format": "int64",
             "minimum": 1,
             "maximum": 2592000
-          },
-          "text": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 8192
           }
         },
         "required": [
@@ -4028,11 +4118,6 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 2048
-          },
-          "text": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 8192
           }
         },
         "required": [
@@ -4056,22 +4141,17 @@
             "minLength": 1,
             "maxLength": 2048
           },
-          "text": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 8192
-          },
           "seconds": {
             "type": "integer",
             "format": "int64",
             "minimum": 0,
-            "maximum": 31536000
+            "maximum": 31536000,
+            "description": "Duration in seconds. A value of zero or omission applies a permanent blacklist entry."
           }
         },
         "required": [
           "kind",
-          "target",
-          "text"
+          "target"
         ],
         "description": "Management command; requires current group-scoped capability."
       },
@@ -4351,11 +4431,6 @@
           },
           "enabled": {
             "type": "boolean"
-          },
-          "text": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 8192
           }
         },
         "required": [
@@ -4396,16 +4471,10 @@
             "enum": [
               "warn"
             ]
-          },
-          "text": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 8192
           }
         },
         "required": [
-          "kind",
-          "text"
+          "kind"
         ],
         "description": "Management command; requires current group-scoped capability."
       },
@@ -4424,11 +4493,6 @@
             "format": "int64",
             "minimum": 1,
             "maximum": 2592000
-          },
-          "text": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 8192
           }
         },
         "required": [
@@ -4462,11 +4526,6 @@
             "enum": [
               "kick"
             ]
-          },
-          "text": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 8192
           }
         },
         "required": [
@@ -4500,11 +4559,6 @@
               "extend"
             ]
           },
-          "text": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 8192
-          },
           "seconds": {
             "type": "integer",
             "format": "int64",
@@ -4514,7 +4568,6 @@
         },
         "required": [
           "kind",
-          "text",
           "seconds"
         ],
         "description": "Management command; requires current group-scoped capability."
@@ -4528,16 +4581,10 @@
             "enum": [
               "exempt"
             ]
-          },
-          "text": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 8192
           }
         },
         "required": [
-          "kind",
-          "text"
+          "kind"
         ],
         "description": "Management command; requires current group-scoped capability."
       },
@@ -4550,16 +4597,10 @@
             "enum": [
               "unexempt"
             ]
-          },
-          "text": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 8192
           }
         },
         "required": [
-          "kind",
-          "text"
+          "kind"
         ],
         "description": "Management command; revokes member exemption and re-evaluates current admission eligibility."
       },
@@ -4834,11 +4875,6 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 2048
-          },
-          "text": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2048
           }
         },
         "required": [
@@ -4858,11 +4894,6 @@
             ]
           },
           "target": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2048
-          },
-          "text": {
             "type": "string",
             "minLength": 1,
             "maxLength": 2048

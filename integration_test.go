@@ -204,7 +204,7 @@ func TestQQAdmissionGraceRestorationExtensionExemptionAndRemoval(t *testing.T) {
 			t.Fatal("early kick")
 		}
 	}
-	command(t, f, manager, "extend", g.Command{Kind: "extend", Target: user.Key(), Text: "approved", Seconds: 7200})
+	command(t, f, manager, "extend", g.Command{Kind: "extend", Target: user.Key(), Seconds: 7200})
 	f.now = f.now.Add(time.Hour)
 	command(t, f, manager, "still", g.Command{Kind: "recheck", Target: user.Key()})
 	m, _ = f.s.Progress(ctx, user, "g")
@@ -224,7 +224,7 @@ func TestQQAdmissionGraceRestorationExtensionExemptionAndRemoval(t *testing.T) {
 	command(t, f, manager, "restored", g.Command{Kind: "recheck", Target: user.Key()})
 	f.facts.set(false)
 	command(t, f, manager, "lost2", g.Command{Kind: "recheck", Target: user.Key()})
-	command(t, f, manager, "exempt", g.Command{Kind: "exempt", Target: user.Key(), Text: "approved"})
+	command(t, f, manager, "exempt", g.Command{Kind: "exempt", Target: user.Key()})
 	f.now = f.now.Add(48 * time.Hour)
 	r = command(t, f, manager, "exemptCheck", g.Command{Kind: "recheck", Target: user.Key()})
 	if r.State != "exempt" {
@@ -257,7 +257,7 @@ func TestConcurrentIdempotencyAndActualBotOutcomes(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, e := f.s.Command(ctx, manager, "g", "same", g.Command{Kind: "warn", Target: user.Key(), Text: "reason"})
+			_, e := f.s.Command(ctx, manager, "g", "same", g.Command{Kind: "warn", Target: user.Key()})
 			errs <- e
 		}()
 	}
@@ -498,7 +498,7 @@ func TestOutboxOrderingBackoffHeldRetryAndNotificationRollback(t *testing.T) {
 		t.Fatalf("rollback notified: %v", e)
 	}
 	for i := 0; i < 3; i++ {
-		command(t, f, manager, fmt.Sprintf("warn%d", i), g.Command{Kind: "warn", Target: user.Key(), Text: "reason"})
+		command(t, f, manager, fmt.Sprintf("warn%d", i), g.Command{Kind: "warn", Target: user.Key()})
 	}
 	events, e := f.r.PendingOutbox(ctx, 100, nil)
 	if e != nil || len(events) != 4 {
@@ -624,12 +624,12 @@ func TestPasswordDoesNotGrantStudentEligibilityAndBlacklistScope(t *testing.T) {
 	if r.State != "restored" {
 		t.Fatal(r)
 	}
-	_, e := f.s.Blacklists(ctx, manager, "global", g.BlacklistInput{Groups: []string{"*"}, Target: user.Key(), Reason: "reason"})
+	_, e := f.s.Blacklists(ctx, manager, "global", g.BlacklistInput{Groups: []string{"*"}, Target: user.Key()})
 	if !errors.Is(e, g.ErrForbidden) {
 		t.Fatal(e)
 	}
 	root := account.Principal{Issuer: "test", Subject: "root"}
-	if _, e = f.s.Blacklists(ctx, root, "global", g.BlacklistInput{Groups: []string{"*"}, Target: user.Key(), Reason: "reason"}); e != nil {
+	if _, e = f.s.Blacklists(ctx, root, "global", g.BlacklistInput{Groups: []string{"*"}, Target: user.Key()}); e != nil {
 		t.Fatal(e)
 	}
 	r = command(t, f, manager, "blocked", g.Command{Kind: "recheck", Target: user.Key()})
@@ -652,7 +652,7 @@ func TestRelayDrainsAtStartupAndWakesOnCommit(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("startup failed")
 	}
-	r := command(t, f, manager, "wake", g.Command{Kind: "warn", Target: user.Key(), Text: "reason"})
+	r := command(t, f, manager, "wake", g.Command{Kind: "warn", Target: user.Key()})
 	select {
 	case e := <-events:
 		if !strings.Contains(string(e.Data), r.ID) {
@@ -679,7 +679,7 @@ func TestSubscriptionTargetsRemainIndependentAndBatchPayloadConflict(t *testing.
 		}
 		command(t, f, root, "subscribe"+id, g.Command{Kind: "subscribe", Receiver: id, Enabled: true})
 	}
-	r := command(t, f, manager, "warn", g.Command{Kind: "warn", Target: user.Key(), Text: "reason"})
+	r := command(t, f, manager, "warn", g.Command{Kind: "warn", Target: user.Key()})
 	if _, e := f.s.Execute(ctx, "g", r.ID); e != nil {
 		t.Fatal(e)
 	}
@@ -774,7 +774,7 @@ func TestConcurrentEventDeduplicationAndExecutionClaim(t *testing.T) {
 	if e := f.s.Ingest(ctx, "g", ev, message); !errors.Is(e, g.ErrConflict) {
 		t.Fatal(e)
 	}
-	r := command(t, f, manager, "concurrentAction", g.Command{Kind: "warn", Target: user.Key(), Text: "reason"})
+	r := command(t, f, manager, "concurrentAction", g.Command{Kind: "warn", Target: user.Key()})
 	errs = make(chan error, 16)
 	for range 16 {
 		wg.Add(1)

@@ -135,6 +135,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/groups/{group}/actions/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Return the current receipt for one group action after rechecking group access. */
+        get: operations["getGroupAction"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/groups/{group}/reports": {
         parameters: {
             query?: never;
@@ -382,10 +399,10 @@ export interface components {
             executed: components["schemas"]["BulkItems"];
             skipped: components["schemas"]["BulkSkippedItem"][];
         };
+        /** @description Apply or remove a blacklist entry for the specified groups. Records the actor, scope, target, action, outcome and time automatically. */
         BlacklistInput: {
             groups: string[];
             target: string;
-            reason: string;
             /** Format: int64 */
             seconds: number;
             remove: boolean;
@@ -425,6 +442,8 @@ export interface components {
             muted_until: string;
             id: string;
             joined: boolean;
+            /** @description Current published profile nickname when available. Resolved after authorizing the group list. */
+            display_label?: string;
         };
         Action: {
             id: string;
@@ -442,6 +461,10 @@ export interface components {
              * @description Execution lease deadline; present only while executing.
              */
             lease_until?: string;
+            /** @description Current published profile nickname when available. Resolved after authorizing the group list. */
+            actor_display_label?: string;
+            /** @description Current published profile nickname when available. Resolved after authorizing the group list. */
+            target_display_label?: string;
         };
         Message: {
             id: string;
@@ -471,6 +494,10 @@ export interface components {
             /** Format: date-time */
             updated?: string;
             id: string;
+            /** @description Current published profile nickname when available. Resolved after authorizing the group list. */
+            reporter_display_label?: string;
+            /** @description Current published profile nickname when available. Resolved after authorizing the group list. */
+            target_display_label?: string;
         };
         Hit: {
             owner: string;
@@ -480,6 +507,8 @@ export interface components {
             /** Format: date-time */
             created?: string;
             id: string;
+            /** @description Current published profile nickname when available. Resolved after authorizing the group list. */
+            display_label?: string;
         };
         Subscription: {
             receiver: string;
@@ -500,7 +529,6 @@ export interface components {
         };
         Blacklist: {
             id: string;
-            reason: string;
             /** Format: date-time */
             until: string;
             permanent: boolean;
@@ -508,6 +536,8 @@ export interface components {
             created?: string;
             /** Format: date-time */
             updated?: string;
+            /** @description Current published profile nickname when available. Resolved after authorizing the group list. */
+            display_label?: string;
         };
         Warnings: {
             id: string;
@@ -516,12 +546,13 @@ export interface components {
         };
         Watch: {
             enabled: boolean;
-            reason: string;
             /** Format: date-time */
             created?: string;
             /** Format: date-time */
             updated?: string;
             id: string;
+            /** @description Current published profile nickname when available. Resolved after authorizing the group list. */
+            display_label?: string;
         };
         Delivery: {
             receiver: string;
@@ -797,7 +828,6 @@ export interface components {
              */
             kind: "extend";
             target: string;
-            text: string;
             /** Format: int64 */
             seconds: number;
         };
@@ -809,7 +839,6 @@ export interface components {
              */
             kind: "exempt";
             target: string;
-            text: string;
         };
         /** @description Management command; revokes member exemption and re-evaluates current admission eligibility. */
         UnexemptCommand: {
@@ -819,7 +848,6 @@ export interface components {
              */
             kind: "unexempt";
             target: string;
-            text: string;
         };
         /** @description Management command; requires current group-scoped capability. */
         WarnCommand: {
@@ -829,7 +857,6 @@ export interface components {
              */
             kind: "warn";
             target: string;
-            text: string;
         };
         /** @description Management command; requires current group-scoped capability. */
         MuteCommand: {
@@ -841,7 +868,6 @@ export interface components {
             target: string;
             /** Format: int64 */
             seconds: number;
-            text?: string;
         };
         /** @description Management command; requires current group-scoped capability. */
         UnmuteCommand: {
@@ -860,7 +886,6 @@ export interface components {
              */
             kind: "kick";
             target: string;
-            text?: string;
         };
         /** @description Management command; requires current group-scoped capability. */
         BlacklistCommand: {
@@ -870,8 +895,10 @@ export interface components {
              */
             kind: "blacklist";
             target: string;
-            text: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Duration in seconds. A value of zero or omission applies a permanent blacklist entry.
+             */
             seconds?: number;
         };
         /** @description Management command; requires current group-scoped capability. */
@@ -980,7 +1007,6 @@ export interface components {
             kind: "watch";
             target: string;
             enabled: boolean;
-            text?: string;
         };
         /** @description Management command; requires current group-scoped capability. */
         AiExecuteCommand: {
@@ -998,7 +1024,6 @@ export interface components {
              * @enum {string}
              */
             kind: "warn";
-            text: string;
         };
         /** @description Management command; requires current group-scoped capability. */
         MuteBatchCommand: {
@@ -1009,7 +1034,6 @@ export interface components {
             kind: "mute";
             /** Format: int64 */
             seconds: number;
-            text?: string;
         };
         /** @description Management command; requires current group-scoped capability. */
         UnmuteBatchCommand: {
@@ -1026,7 +1050,6 @@ export interface components {
              * @enum {string}
              */
             kind: "kick";
-            text?: string;
         };
         /** @description Management command; requires current group-scoped capability. */
         RecheckBatchCommand: {
@@ -1043,7 +1066,6 @@ export interface components {
              * @enum {string}
              */
             kind: "extend";
-            text: string;
             /** Format: int64 */
             seconds: number;
         };
@@ -1054,7 +1076,6 @@ export interface components {
              * @enum {string}
              */
             kind: "exempt";
-            text: string;
         };
         /** @description Management command; revokes member exemption and re-evaluates current admission eligibility. */
         UnexemptBatchCommand: {
@@ -1063,7 +1084,6 @@ export interface components {
              * @enum {string}
              */
             kind: "unexempt";
-            text: string;
         };
         /** @description Management command; requires current group-scoped capability. */
         CardBatchCommand: {
@@ -1136,7 +1156,6 @@ export interface components {
              */
             kind: "cancel_action";
             target: string;
-            text?: string;
         };
         /** @description Management command; queues a controlled retry for a confirmed failed bot action. */
         RetryActionCommand: {
@@ -1146,7 +1165,6 @@ export interface components {
              */
             kind: "retry_action";
             target: string;
-            text?: string;
         };
         AuditEntry: {
             id: string;
@@ -1652,6 +1670,8 @@ export interface operations {
             query?: {
                 cursor?: string;
                 limit?: number;
+                /** @description Case-insensitive group name substring or substring of the displayed masked number. */
+                q?: string;
             };
             header?: never;
             path?: never;
@@ -1870,6 +1890,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActionPage"];
+                };
+            };
+            /** @description groups_invalid_request: Malformed JSON, invalid pagination or missing/invalid idempotency key. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description groups_unauthenticated: Missing or invalid authenticated identity. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description groups_forbidden: Current identity cannot perform this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description groups_not_found: Requested group, member, message or related object does not exist. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description groups_unavailable: Database, authorization or fact provider is unavailable, or an upstream result cannot be verified. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getGroupAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+                action: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current group action. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Action"];
                 };
             };
             /** @description groups_invalid_request: Malformed JSON, invalid pagination or missing/invalid idempotency key. */
