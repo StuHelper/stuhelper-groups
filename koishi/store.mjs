@@ -21,6 +21,7 @@ const schema = [
   'CREATE INDEX IF NOT EXISTS admissions_member ON admissions(scope,member,time DESC)',
   'CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, scope TEXT NOT NULL, actor TEXT NOT NULL, kind TEXT NOT NULL, time INTEGER NOT NULL, event_id TEXT UNIQUE)',
   'CREATE INDEX IF NOT EXISTS audit_expiry ON audit(time)',
+  'CREATE TABLE IF NOT EXISTS governance_revisions (scope TEXT PRIMARY KEY, revision INTEGER NOT NULL, digest TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS archive_settings_revision (id INTEGER PRIMARY KEY CHECK(id = 1), revision INTEGER NOT NULL, digest TEXT NOT NULL)',
 ];
 
@@ -88,6 +89,18 @@ export class GroupStore {
       if (prior && revision <= prior.revision) return revision === prior.revision && digest === prior.digest;
       this.sql('INSERT INTO archive_settings_revision VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,digest=excluded.digest')
         .run(revision, digest);
+      return true;
+    });
+  }
+
+  acceptGovernanceRevision(scope, revision, digest) {
+    return this.transaction(() => {
+      const prior = this.sql('SELECT revision,digest FROM governance_revisions WHERE scope=?').get(scope);
+      if (prior && revision <= prior.revision) return revision === prior.revision && digest === prior.digest;
+      if (revision > 0) {
+        this.sql('INSERT INTO governance_revisions VALUES (?,?,?) ON CONFLICT(scope) DO UPDATE SET revision=excluded.revision,digest=excluded.digest')
+          .run(scope, revision, digest);
+      }
       return true;
     });
   }

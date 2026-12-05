@@ -1,5 +1,5 @@
 id: groups
-version: 0.6.0
+version: 0.7.0
 kind: module
 api: 1
 critical: false
@@ -25,7 +25,12 @@ capabilities:
   - groups.messages.recall
 specifications:
   - docs/spec/account-query.md
+  - docs/spec/koishi-governance.md
 scenario_tests:
+  QQ-GOVERNANCE-01:
+    - governance_policy_test.go#TestGovernancePolicyRequiresCurrentGroupScopeAndWorkerReceipt
+    - governance_policy_test.go#TestGovernanceTargetRejectsAliasesAndDuplicatePhysicalRooms
+    - koishi/governance-policy.test.mjs#TestGovernancePolicyAppliesOnlyAfterConfirmationAndFailsClosed
   IQ-02:
     - postgres/query_write_test.go#TestAccountQueryRepositoryWritesRefreshTime
     - accountquery/query_test.go#TestAccountQueryAuthorizationAndFailures

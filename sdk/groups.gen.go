@@ -203,16 +203,16 @@ func (e ApplyCommandKind) Valid() bool {
 
 // Defines values for ArchiveEnrollmentSettingsPlatforms.
 const (
-	Onebot ArchiveEnrollmentSettingsPlatforms = "onebot"
-	Qq     ArchiveEnrollmentSettingsPlatforms = "qq"
+	ArchiveEnrollmentSettingsPlatformsOnebot ArchiveEnrollmentSettingsPlatforms = "onebot"
+	ArchiveEnrollmentSettingsPlatformsQq     ArchiveEnrollmentSettingsPlatforms = "qq"
 )
 
 // Valid indicates whether the value is a known member of the ArchiveEnrollmentSettingsPlatforms enum.
 func (e ArchiveEnrollmentSettingsPlatforms) Valid() bool {
 	switch e {
-	case Onebot:
+	case ArchiveEnrollmentSettingsPlatformsOnebot:
 		return true
-	case Qq:
+	case ArchiveEnrollmentSettingsPlatformsQq:
 		return true
 	default:
 		return false
@@ -221,25 +221,25 @@ func (e ArchiveEnrollmentSettingsPlatforms) Valid() bool {
 
 // Defines values for ArchiveWorkerStatusState.
 const (
-	Applied        ArchiveWorkerStatusState = "applied"
-	AwaitingPolicy ArchiveWorkerStatusState = "awaiting_policy"
-	Behind         ArchiveWorkerStatusState = "behind"
-	Stale          ArchiveWorkerStatusState = "stale"
-	Unreported     ArchiveWorkerStatusState = "unreported"
+	ArchiveWorkerStatusStateApplied        ArchiveWorkerStatusState = "applied"
+	ArchiveWorkerStatusStateAwaitingPolicy ArchiveWorkerStatusState = "awaiting_policy"
+	ArchiveWorkerStatusStateBehind         ArchiveWorkerStatusState = "behind"
+	ArchiveWorkerStatusStateStale          ArchiveWorkerStatusState = "stale"
+	ArchiveWorkerStatusStateUnreported     ArchiveWorkerStatusState = "unreported"
 )
 
 // Valid indicates whether the value is a known member of the ArchiveWorkerStatusState enum.
 func (e ArchiveWorkerStatusState) Valid() bool {
 	switch e {
-	case Applied:
+	case ArchiveWorkerStatusStateApplied:
 		return true
-	case AwaitingPolicy:
+	case ArchiveWorkerStatusStateAwaitingPolicy:
 		return true
-	case Behind:
+	case ArchiveWorkerStatusStateBehind:
 		return true
-	case Stale:
+	case ArchiveWorkerStatusStateStale:
 		return true
-	case Unreported:
+	case ArchiveWorkerStatusStateUnreported:
 		return true
 	default:
 		return false
@@ -534,6 +534,48 @@ const (
 func (e ForwardCommandKind) Valid() bool {
 	switch e {
 	case ForwardCommandKindForward:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GovernancePolicyViewState.
+const (
+	GovernancePolicyViewStateApplied GovernancePolicyViewState = "applied"
+	GovernancePolicyViewStateLocal   GovernancePolicyViewState = "local"
+	GovernancePolicyViewStatePending GovernancePolicyViewState = "pending"
+	GovernancePolicyViewStateStale   GovernancePolicyViewState = "stale"
+)
+
+// Valid indicates whether the value is a known member of the GovernancePolicyViewState enum.
+func (e GovernancePolicyViewState) Valid() bool {
+	switch e {
+	case GovernancePolicyViewStateApplied:
+		return true
+	case GovernancePolicyViewStateLocal:
+		return true
+	case GovernancePolicyViewStatePending:
+		return true
+	case GovernancePolicyViewStateStale:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GovernanceTargetPlatform.
+const (
+	GovernanceTargetPlatformOnebot GovernanceTargetPlatform = "onebot"
+	GovernanceTargetPlatformQq     GovernanceTargetPlatform = "qq"
+)
+
+// Valid indicates whether the value is a known member of the GovernanceTargetPlatform enum.
+func (e GovernanceTargetPlatform) Valid() bool {
+	switch e {
+	case GovernanceTargetPlatformOnebot:
+		return true
+	case GovernanceTargetPlatformQq:
 		return true
 	default:
 		return false
@@ -2030,6 +2072,67 @@ type ForwardCommand struct {
 // ForwardCommandKind defines model for ForwardCommand.Kind.
 type ForwardCommandKind string
 
+// GovernanceFlags defines model for GovernanceFlags.
+type GovernanceFlags struct {
+	ClearCard   bool `json:"clear_card"`
+	MessageAds  bool `json:"message_ads"`
+	NicknameAds bool `json:"nickname_ads"`
+	Recall      bool `json:"recall"`
+}
+
+// GovernancePolicy defines model for GovernancePolicy.
+type GovernancePolicy struct {
+	ClearCard   bool  `json:"clear_card"`
+	MessageAds  bool  `json:"message_ads"`
+	NicknameAds bool  `json:"nickname_ads"`
+	Recall      bool  `json:"recall"`
+	Revision    int64 `json:"revision"`
+}
+
+// GovernancePolicyInput defines model for GovernancePolicyInput.
+type GovernancePolicyInput struct {
+	ClearCard        bool  `json:"clear_card"`
+	ExpectedRevision int64 `json:"expected_revision"`
+	MessageAds       bool  `json:"message_ads"`
+	NicknameAds      bool  `json:"nickname_ads"`
+	Recall           bool  `json:"recall"`
+}
+
+// GovernancePolicyView defines model for GovernancePolicyView.
+type GovernancePolicyView struct {
+	AppliedRevision    *int64                    `json:"applied_revision"`
+	ClearCardAvailable bool                      `json:"clear_card_available"`
+	Configurable       bool                      `json:"configurable"`
+	Desired            *GovernancePolicy         `json:"desired"`
+	Local              *GovernanceFlags          `json:"local"`
+	State              GovernancePolicyViewState `json:"state"`
+}
+
+// GovernancePolicyViewState defines model for GovernancePolicyView.State.
+type GovernancePolicyViewState string
+
+// GovernanceTarget defines model for GovernanceTarget.
+type GovernanceTarget struct {
+	Bot      string                   `json:"bot"`
+	Group    string                   `json:"group"`
+	Platform GovernanceTargetPlatform `json:"platform"`
+}
+
+// GovernanceTargetPlatform defines model for GovernanceTarget.Platform.
+type GovernanceTargetPlatform string
+
+// GovernanceWorkerAck defines model for GovernanceWorkerAck.
+type GovernanceWorkerAck struct {
+	Local    *GovernanceFlags `json:"local,omitempty"`
+	Revision int64            `json:"revision"`
+}
+
+// GovernanceWorkerSnapshot defines model for GovernanceWorkerSnapshot.
+type GovernanceWorkerSnapshot struct {
+	Desired *GovernancePolicy `json:"desired"`
+	Target  *GovernanceTarget `json:"target"`
+}
+
 // GroupConfig defines model for GroupConfig.
 type GroupConfig struct {
 	AcceptAlumni    bool                     `json:"accept_alumni"`
@@ -2749,6 +2852,11 @@ type ListDeliverysParams struct {
 	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// UpdateGovernancePolicyParams defines parameters for UpdateGovernancePolicy.
+type UpdateGovernancePolicyParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
 // ListHitsParams defines parameters for ListHits.
 type ListHitsParams struct {
 	Cursor *string              `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -2823,6 +2931,9 @@ type UpdateArchiveSettingsJSONRequestBody = ArchiveSettingsInput
 // AcknowledgeArchiveSettingsWorkerJSONRequestBody defines body for AcknowledgeArchiveSettingsWorker for application/json ContentType.
 type AcknowledgeArchiveSettingsWorkerJSONRequestBody = ArchiveWorkerAck
 
+// AcknowledgeGovernancePolicyWorkerJSONRequestBody defines body for AcknowledgeGovernancePolicyWorker for application/json ContentType.
+type AcknowledgeGovernancePolicyWorkerJSONRequestBody = GovernanceWorkerAck
+
 // ConfigureGroupJSONRequestBody defines body for ConfigureGroup for application/json ContentType.
 type ConfigureGroupJSONRequestBody = GroupConfigInput
 
@@ -2831,6 +2942,9 @@ type BatchJSONRequestBody = Bulk
 
 // CommandJSONRequestBody defines body for Command for application/json ContentType.
 type CommandJSONRequestBody = Command
+
+// UpdateGovernancePolicyJSONRequestBody defines body for UpdateGovernancePolicy for application/json ContentType.
+type UpdateGovernancePolicyJSONRequestBody = GovernancePolicyInput
 
 // AsWarnBatchCommand returns the union data inside the BatchCommand as a WarnBatchCommand
 func (t BatchCommand) AsWarnBatchCommand() (WarnBatchCommand, error) {
@@ -4389,6 +4503,23 @@ type ClientInterface interface {
 	// Report the effective policy revision accepted by the archive worker. This credential cannot update settings.
 	AcknowledgeArchiveSettingsWorker(ctx context.Context, body AcknowledgeArchiveSettingsWorkerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ReadGovernancePolicyForWorker performs a GET /api/v1/groups/operations/governance-policy/worker (the `ReadGovernancePolicyForWorker` operationId) request.
+	//
+	// Read the policy for the one group bound by the dedicated worker credential.
+	ReadGovernancePolicyForWorker(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AcknowledgeGovernancePolicyWorkerWithBody performs a POST /api/v1/groups/operations/governance-policy/worker (the `AcknowledgeGovernancePolicyWorker` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Reports the locally installed revision for the provisioned group. When no central policy exists, sends revision zero and the local effective flags. Requires the dedicated worker credential.
+	AcknowledgeGovernancePolicyWorkerWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AcknowledgeGovernancePolicyWorker performs a POST /api/v1/groups/operations/governance-policy/worker (the `AcknowledgeGovernancePolicyWorker` operationId) request.
+	// Takes a body of the `application/json` content type.
+	//
+	// Reports the locally installed revision for the provisioned group. When no central policy exists, sends revision zero and the local effective flags. Requires the dedicated worker credential.
+	AcknowledgeGovernancePolicyWorker(ctx context.Context, body AcknowledgeGovernancePolicyWorkerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetGroup performs a GET /api/v1/groups/{group} (the `GetGroup` operationId) request.
 	GetGroup(ctx context.Context, group string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -4440,6 +4571,23 @@ type ClientInterface interface {
 	//
 	// Lists delivery results.
 	ListDeliverys(ctx context.Context, group string, params *ListDeliverysParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetGovernancePolicy performs a GET /api/v1/groups/{group}/governance-policy (the `GetGovernancePolicy` operationId) request.
+	//
+	// Read desired and recently applied governance revisions for a currently authorized group.
+	GetGovernancePolicy(ctx context.Context, group string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateGovernancePolicyWithBody performs a PUT /api/v1/groups/{group}/governance-policy (the `UpdateGovernancePolicy` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Save all four overrides for one uniquely registered group. Host configuration determines its executor.
+	UpdateGovernancePolicyWithBody(ctx context.Context, group string, params *UpdateGovernancePolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateGovernancePolicy performs a PUT /api/v1/groups/{group}/governance-policy (the `UpdateGovernancePolicy` operationId) request.
+	// Takes a body of the `application/json` content type.
+	//
+	// Save all four overrides for one uniquely registered group. Host configuration determines its executor.
+	UpdateGovernancePolicy(ctx context.Context, group string, params *UpdateGovernancePolicyParams, body UpdateGovernancePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListHits performs a GET /api/v1/groups/{group}/hits (the `ListHits` operationId) request.
 	//
@@ -4647,6 +4795,53 @@ func (c *Client) AcknowledgeArchiveSettingsWorker(ctx context.Context, body Ackn
 	return c.Client.Do(req)
 }
 
+// ReadGovernancePolicyForWorker performs a GET /api/v1/groups/operations/governance-policy/worker (the `ReadGovernancePolicyForWorker` operationId) request.
+//
+// Read the policy for the one group bound by the dedicated worker credential.
+func (c *Client) ReadGovernancePolicyForWorker(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReadGovernancePolicyForWorkerRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AcknowledgeGovernancePolicyWorkerWithBody performs a POST /api/v1/groups/operations/governance-policy/worker (the `AcknowledgeGovernancePolicyWorker` operationId) request,
+// with any type of body and a specified content type.
+//
+// Reports the locally installed revision for the provisioned group. When no central policy exists, sends revision zero and the local effective flags. Requires the dedicated worker credential.
+func (c *Client) AcknowledgeGovernancePolicyWorkerWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAcknowledgeGovernancePolicyWorkerRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AcknowledgeGovernancePolicyWorker performs a POST /api/v1/groups/operations/governance-policy/worker (the `AcknowledgeGovernancePolicyWorker` operationId) request.
+// Takes a body of the `application/json` content type.
+//
+// Reports the locally installed revision for the provisioned group. When no central policy exists, sends revision zero and the local effective flags. Requires the dedicated worker credential.
+func (c *Client) AcknowledgeGovernancePolicyWorker(ctx context.Context, body AcknowledgeGovernancePolicyWorkerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAcknowledgeGovernancePolicyWorkerRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetGroup performs a GET /api/v1/groups/{group} (the `GetGroup` operationId) request.
 func (c *Client) GetGroup(ctx context.Context, group string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetGroupRequest(c.Server, group)
@@ -4809,6 +5004,53 @@ func (c *Client) Command(ctx context.Context, group string, params *CommandParam
 // Lists delivery results.
 func (c *Client) ListDeliverys(ctx context.Context, group string, params *ListDeliverysParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListDeliverysRequest(c.Server, group, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetGovernancePolicy performs a GET /api/v1/groups/{group}/governance-policy (the `GetGovernancePolicy` operationId) request.
+//
+// Read desired and recently applied governance revisions for a currently authorized group.
+func (c *Client) GetGovernancePolicy(ctx context.Context, group string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetGovernancePolicyRequest(c.Server, group)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateGovernancePolicyWithBody performs a PUT /api/v1/groups/{group}/governance-policy (the `UpdateGovernancePolicy` operationId) request,
+// with any type of body and a specified content type.
+//
+// Save all four overrides for one uniquely registered group. Host configuration determines its executor.
+func (c *Client) UpdateGovernancePolicyWithBody(ctx context.Context, group string, params *UpdateGovernancePolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateGovernancePolicyRequestWithBody(c.Server, group, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateGovernancePolicy performs a PUT /api/v1/groups/{group}/governance-policy (the `UpdateGovernancePolicy` operationId) request.
+// Takes a body of the `application/json` content type.
+//
+// Save all four overrides for one uniquely registered group. Host configuration determines its executor.
+func (c *Client) UpdateGovernancePolicy(ctx context.Context, group string, params *UpdateGovernancePolicyParams, body UpdateGovernancePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateGovernancePolicyRequest(c.Server, group, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -5352,6 +5594,73 @@ func NewAcknowledgeArchiveSettingsWorkerRequestWithBody(server string, contentTy
 	}
 
 	operationPath := fmt.Sprintf("/api/v1/groups/operations/archive-settings/worker")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewReadGovernancePolicyForWorkerRequest constructs an http.Request for the ReadGovernancePolicyForWorker method
+func NewReadGovernancePolicyForWorkerRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/groups/operations/governance-policy/worker")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAcknowledgeGovernancePolicyWorkerRequest calls the generic AcknowledgeGovernancePolicyWorker builder with application/json body
+func NewAcknowledgeGovernancePolicyWorkerRequest(server string, body AcknowledgeGovernancePolicyWorkerJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAcknowledgeGovernancePolicyWorkerRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewAcknowledgeGovernancePolicyWorkerRequestWithBody constructs an http.Request for the AcknowledgeGovernancePolicyWorker method, with any body, and a specified content type
+func NewAcknowledgeGovernancePolicyWorkerRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/groups/operations/governance-policy/worker")
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -5949,6 +6258,100 @@ func NewListDeliverysRequest(server string, group string, params *ListDeliverysP
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetGovernancePolicyRequest constructs an http.Request for the GetGovernancePolicy method
+func NewGetGovernancePolicyRequest(server string, group string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "group", group, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/groups/%s/governance-policy", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateGovernancePolicyRequest calls the generic UpdateGovernancePolicy builder with application/json body
+func NewUpdateGovernancePolicyRequest(server string, group string, params *UpdateGovernancePolicyParams, body UpdateGovernancePolicyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateGovernancePolicyRequestWithBody(server, group, params, "application/json", bodyReader)
+}
+
+// NewUpdateGovernancePolicyRequestWithBody constructs an http.Request for the UpdateGovernancePolicy method, with any body, and a specified content type
+func NewUpdateGovernancePolicyRequestWithBody(server string, group string, params *UpdateGovernancePolicyParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "group", group, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/groups/%s/governance-policy", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
 	}
 
 	return req, nil
@@ -6712,6 +7115,27 @@ type ClientWithResponsesInterface interface {
 	// Report the effective policy revision accepted by the archive worker. This credential cannot update settings.
 	AcknowledgeArchiveSettingsWorkerWithResponse(ctx context.Context, body AcknowledgeArchiveSettingsWorkerJSONRequestBody, reqEditors ...RequestEditorFn) (*AcknowledgeArchiveSettingsWorkerResponse, error)
 
+	// ReadGovernancePolicyForWorkerWithResponse performs a GET /api/v1/groups/operations/governance-policy/worker (the `ReadGovernancePolicyForWorker` operationId) request.
+	//
+	// Read the policy for the one group bound by the dedicated worker credential.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	ReadGovernancePolicyForWorkerWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ReadGovernancePolicyForWorkerResponse, error)
+
+	// AcknowledgeGovernancePolicyWorkerWithBodyWithResponse performs a POST /api/v1/groups/operations/governance-policy/worker (the `AcknowledgeGovernancePolicyWorker` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Reports the locally installed revision for the provisioned group. When no central policy exists, sends revision zero and the local effective flags. Requires the dedicated worker credential.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	AcknowledgeGovernancePolicyWorkerWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AcknowledgeGovernancePolicyWorkerResponse, error)
+
+	// AcknowledgeGovernancePolicyWorkerWithResponse performs a POST /api/v1/groups/operations/governance-policy/worker (the `AcknowledgeGovernancePolicyWorker` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Reports the locally installed revision for the provisioned group. When no central policy exists, sends revision zero and the local effective flags. Requires the dedicated worker credential.
+	AcknowledgeGovernancePolicyWorkerWithResponse(ctx context.Context, body AcknowledgeGovernancePolicyWorkerJSONRequestBody, reqEditors ...RequestEditorFn) (*AcknowledgeGovernancePolicyWorkerResponse, error)
+
 	// GetGroupWithResponse performs a GET /api/v1/groups/{group} (the `GetGroup` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -6781,6 +7205,27 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	ListDeliverysWithResponse(ctx context.Context, group string, params *ListDeliverysParams, reqEditors ...RequestEditorFn) (*ListDeliverysResponse, error)
+
+	// GetGovernancePolicyWithResponse performs a GET /api/v1/groups/{group}/governance-policy (the `GetGovernancePolicy` operationId) request.
+	//
+	// Read desired and recently applied governance revisions for a currently authorized group.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	GetGovernancePolicyWithResponse(ctx context.Context, group string, reqEditors ...RequestEditorFn) (*GetGovernancePolicyResponse, error)
+
+	// UpdateGovernancePolicyWithBodyWithResponse performs a PUT /api/v1/groups/{group}/governance-policy (the `UpdateGovernancePolicy` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Save all four overrides for one uniquely registered group. Host configuration determines its executor.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	UpdateGovernancePolicyWithBodyWithResponse(ctx context.Context, group string, params *UpdateGovernancePolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateGovernancePolicyResponse, error)
+
+	// UpdateGovernancePolicyWithResponse performs a PUT /api/v1/groups/{group}/governance-policy (the `UpdateGovernancePolicy` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Save all four overrides for one uniquely registered group. Host configuration determines its executor.
+	UpdateGovernancePolicyWithResponse(ctx context.Context, group string, params *UpdateGovernancePolicyParams, body UpdateGovernancePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateGovernancePolicyResponse, error)
 
 	// ListHitsWithResponse performs a GET /api/v1/groups/{group}/hits (the `ListHits` operationId) request.
 	//
@@ -7418,6 +7863,151 @@ func (r AcknowledgeArchiveSettingsWorkerResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r AcknowledgeArchiveSettingsWorkerResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReadGovernancePolicyForWorkerResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GovernanceWorkerSnapshot
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Problem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Problem
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReadGovernancePolicyForWorkerResponse) GetJSON200() *GovernanceWorkerSnapshot {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r ReadGovernancePolicyForWorkerResponse) GetJSON400() *Problem {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ReadGovernancePolicyForWorkerResponse) GetJSON401() *Problem {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ReadGovernancePolicyForWorkerResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r ReadGovernancePolicyForWorkerResponse) GetJSON503() *Problem {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ReadGovernancePolicyForWorkerResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReadGovernancePolicyForWorkerResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReadGovernancePolicyForWorkerResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReadGovernancePolicyForWorkerResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AcknowledgeGovernancePolicyWorkerResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Problem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Problem
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Problem
+	// JSON422 the response for an HTTP 422 `application/json` response
+	JSON422 *Problem
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *Problem
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r AcknowledgeGovernancePolicyWorkerResponse) GetJSON400() *Problem {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AcknowledgeGovernancePolicyWorkerResponse) GetJSON401() *Problem {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AcknowledgeGovernancePolicyWorkerResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r AcknowledgeGovernancePolicyWorkerResponse) GetJSON409() *Problem {
+	return r.JSON409
+}
+
+// GetJSON422 returns the response for an HTTP 422 `application/json` response
+func (r AcknowledgeGovernancePolicyWorkerResponse) GetJSON422() *Problem {
+	return r.JSON422
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r AcknowledgeGovernancePolicyWorkerResponse) GetJSON503() *Problem {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r AcknowledgeGovernancePolicyWorkerResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AcknowledgeGovernancePolicyWorkerResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AcknowledgeGovernancePolicyWorkerResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AcknowledgeGovernancePolicyWorkerResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -8144,6 +8734,172 @@ func (r ListDeliverysResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListDeliverysResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetGovernancePolicyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GovernancePolicyView
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Problem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Problem
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Problem
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetGovernancePolicyResponse) GetJSON200() *GovernancePolicyView {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetGovernancePolicyResponse) GetJSON400() *Problem {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetGovernancePolicyResponse) GetJSON401() *Problem {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetGovernancePolicyResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetGovernancePolicyResponse) GetJSON404() *Problem {
+	return r.JSON404
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r GetGovernancePolicyResponse) GetJSON503() *Problem {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GetGovernancePolicyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetGovernancePolicyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetGovernancePolicyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetGovernancePolicyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateGovernancePolicyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GovernancePolicy
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Problem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Problem
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Problem
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Problem
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Problem
+	// JSON422 the response for an HTTP 422 `application/json` response
+	JSON422 *Problem
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateGovernancePolicyResponse) GetJSON200() *GovernancePolicy {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r UpdateGovernancePolicyResponse) GetJSON400() *Problem {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r UpdateGovernancePolicyResponse) GetJSON401() *Problem {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r UpdateGovernancePolicyResponse) GetJSON403() *Problem {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r UpdateGovernancePolicyResponse) GetJSON404() *Problem {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r UpdateGovernancePolicyResponse) GetJSON409() *Problem {
+	return r.JSON409
+}
+
+// GetJSON422 returns the response for an HTTP 422 `application/json` response
+func (r UpdateGovernancePolicyResponse) GetJSON422() *Problem {
+	return r.JSON422
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r UpdateGovernancePolicyResponse) GetJSON503() *Problem {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateGovernancePolicyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateGovernancePolicyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateGovernancePolicyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateGovernancePolicyResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -8897,6 +9653,45 @@ func (c *ClientWithResponses) AcknowledgeArchiveSettingsWorkerWithResponse(ctx c
 	return ParseAcknowledgeArchiveSettingsWorkerResponse(rsp)
 }
 
+// ReadGovernancePolicyForWorkerWithResponse performs a GET /api/v1/groups/operations/governance-policy/worker (the `ReadGovernancePolicyForWorker` operationId) request.
+//
+// Read the policy for the one group bound by the dedicated worker credential.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ReadGovernancePolicyForWorkerWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ReadGovernancePolicyForWorkerResponse, error) {
+	rsp, err := c.ReadGovernancePolicyForWorker(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReadGovernancePolicyForWorkerResponse(rsp)
+}
+
+// AcknowledgeGovernancePolicyWorkerWithBodyWithResponse performs a POST /api/v1/groups/operations/governance-policy/worker (the `AcknowledgeGovernancePolicyWorker` operationId) request,
+// with any type of body and a specified content type.
+//
+// Reports the locally installed revision for the provisioned group. When no central policy exists, sends revision zero and the local effective flags. Requires the dedicated worker credential.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AcknowledgeGovernancePolicyWorkerWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AcknowledgeGovernancePolicyWorkerResponse, error) {
+	rsp, err := c.AcknowledgeGovernancePolicyWorkerWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAcknowledgeGovernancePolicyWorkerResponse(rsp)
+}
+
+// AcknowledgeGovernancePolicyWorkerWithResponse performs a POST /api/v1/groups/operations/governance-policy/worker (the `AcknowledgeGovernancePolicyWorker` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Reports the locally installed revision for the provisioned group. When no central policy exists, sends revision zero and the local effective flags. Requires the dedicated worker credential.
+func (c *ClientWithResponses) AcknowledgeGovernancePolicyWorkerWithResponse(ctx context.Context, body AcknowledgeGovernancePolicyWorkerJSONRequestBody, reqEditors ...RequestEditorFn) (*AcknowledgeGovernancePolicyWorkerResponse, error) {
+	rsp, err := c.AcknowledgeGovernancePolicyWorker(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAcknowledgeGovernancePolicyWorkerResponse(rsp)
+}
+
 // GetGroupWithResponse performs a GET /api/v1/groups/{group} (the `GetGroup` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -9037,6 +9832,45 @@ func (c *ClientWithResponses) ListDeliverysWithResponse(ctx context.Context, gro
 		return nil, err
 	}
 	return ParseListDeliverysResponse(rsp)
+}
+
+// GetGovernancePolicyWithResponse performs a GET /api/v1/groups/{group}/governance-policy (the `GetGovernancePolicy` operationId) request.
+//
+// Read desired and recently applied governance revisions for a currently authorized group.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) GetGovernancePolicyWithResponse(ctx context.Context, group string, reqEditors ...RequestEditorFn) (*GetGovernancePolicyResponse, error) {
+	rsp, err := c.GetGovernancePolicy(ctx, group, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetGovernancePolicyResponse(rsp)
+}
+
+// UpdateGovernancePolicyWithBodyWithResponse performs a PUT /api/v1/groups/{group}/governance-policy (the `UpdateGovernancePolicy` operationId) request,
+// with any type of body and a specified content type.
+//
+// Save all four overrides for one uniquely registered group. Host configuration determines its executor.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) UpdateGovernancePolicyWithBodyWithResponse(ctx context.Context, group string, params *UpdateGovernancePolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateGovernancePolicyResponse, error) {
+	rsp, err := c.UpdateGovernancePolicyWithBody(ctx, group, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateGovernancePolicyResponse(rsp)
+}
+
+// UpdateGovernancePolicyWithResponse performs a PUT /api/v1/groups/{group}/governance-policy (the `UpdateGovernancePolicy` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Save all four overrides for one uniquely registered group. Host configuration determines its executor.
+func (c *ClientWithResponses) UpdateGovernancePolicyWithResponse(ctx context.Context, group string, params *UpdateGovernancePolicyParams, body UpdateGovernancePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateGovernancePolicyResponse, error) {
+	rsp, err := c.UpdateGovernancePolicy(ctx, group, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateGovernancePolicyResponse(rsp)
 }
 
 // ListHitsWithResponse performs a GET /api/v1/groups/{group}/hits (the `ListHits` operationId) request.
@@ -9556,6 +10390,124 @@ func ParseAcknowledgeArchiveSettingsWorkerResponse(rsp *http.Response) (*Acknowl
 	}
 
 	response := &AcknowledgeArchiveSettingsWorkerResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReadGovernancePolicyForWorkerResponse parses an HTTP response from a ReadGovernancePolicyForWorkerWithResponse call
+func ParseReadGovernancePolicyForWorkerResponse(rsp *http.Response) (*ReadGovernancePolicyForWorkerResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReadGovernancePolicyForWorkerResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GovernanceWorkerSnapshot
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAcknowledgeGovernancePolicyWorkerResponse parses an HTTP response from a AcknowledgeGovernancePolicyWorkerWithResponse call
+func ParseAcknowledgeGovernancePolicyWorkerResponse(rsp *http.Response) (*AcknowledgeGovernancePolicyWorkerResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AcknowledgeGovernancePolicyWorkerResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
@@ -10189,6 +11141,142 @@ func ParseListDeliverysResponse(rsp *http.Response) (*ListDeliverysResponse, err
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetGovernancePolicyResponse parses an HTTP response from a GetGovernancePolicyWithResponse call
+func ParseGetGovernancePolicyResponse(rsp *http.Response) (*GetGovernancePolicyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetGovernancePolicyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GovernancePolicyView
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateGovernancePolicyResponse parses an HTTP response from a UpdateGovernancePolicyWithResponse call
+func ParseUpdateGovernancePolicyResponse(rsp *http.Response) (*UpdateGovernancePolicyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateGovernancePolicyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GovernancePolicy
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
 		var dest Problem
