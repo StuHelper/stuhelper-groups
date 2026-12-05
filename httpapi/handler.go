@@ -82,6 +82,7 @@ func Handler(s *g.Service, identity Identity) http.Handler {
 	workerArchiveSettings := ArchiveSettingsWorkerHandler(s, nil)
 	mux.Handle("GET /api/v1/groups/operations/archive-settings/worker", workerArchiveSettings)
 	mux.Handle("POST /api/v1/groups/operations/archive-settings/worker", workerArchiveSettings)
+	registerGovernanceRoutes(mux, s, wrap)
 	mux.HandleFunc("GET /api/v1/groups/me", wrap(func(w http.ResponseWriter, r *http.Request, p account.Principal) {
 		cursor, limit, e := pagination(r)
 		if e != nil {

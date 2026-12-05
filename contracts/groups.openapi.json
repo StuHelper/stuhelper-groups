@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "StuHelper Groups",
-    "version": "0.6.0",
+    "version": "0.7.0",
     "description": "Server-authorized QQ group services. UTC RFC3339 times, durations in seconds. Bot ingress is a trusted server Go interface."
   },
   "servers": [
@@ -2503,6 +2503,349 @@
           }
         }
       }
+    },
+    "/api/v1/groups/{group}/governance-policy": {
+      "get": {
+        "operationId": "getGovernancePolicy",
+        "description": "Read desired and recently applied governance revisions for a currently authorized group.",
+        "responses": {
+          "200": {
+            "description": "Current desired revision and effective worker report. Local indicates no managed policy is effective.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GovernancePolicyView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unexpected query parameters or invalid input.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid authentication.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current identity is not authorized to read this policy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The policy authority is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Group was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
+            }
+          }
+        ]
+      },
+      "put": {
+        "operationId": "updateGovernancePolicy",
+        "description": "Save all four overrides for one uniquely registered group. Host configuration determines its executor.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GovernancePolicyInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved desired revision. Verify applied status using GET.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GovernancePolicy"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid authentication.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current identity is not authorized to read this policy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The policy authority is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid policy or idempotency key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision changed, idempotency key conflicts, or current executor registration is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request does not match the policy schema.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Group was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/groups/operations/governance-policy/worker": {
+      "get": {
+        "operationId": "readGovernancePolicyForWorker",
+        "description": "Read the policy for the one group bound by the dedicated worker credential.",
+        "security": [
+          {
+            "governanceWorkerBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Null target and policy preserve local protection. A non-null target accompanies a published policy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GovernanceWorkerSnapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unexpected query parameters or invalid input.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid authentication.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The host denies worker policy access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The policy authority is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "acknowledgeGovernancePolicyWorker",
+        "description": "Reports the locally installed revision for the provisioned group. When no central policy exists, sends revision zero and the local effective flags. Requires the dedicated worker credential.",
+        "security": [
+          {
+            "governanceWorkerBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GovernanceWorkerAck"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "The worker observation was recorded."
+          },
+          "400": {
+            "description": "Unexpected query parameters or invalid input.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid authentication.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The host denies worker policy access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The worker must fetch the current revision before acknowledging it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid acknowledgment body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The policy authority is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2514,6 +2857,11 @@
       "archiveWorkerBearer": {
         "type": "http",
         "scheme": "bearer"
+      },
+      "governanceWorkerBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Deployment-provisioned dedicated credential for one registered executor group."
       }
     },
     "schemas": {
@@ -5597,6 +5945,213 @@
             "nullable": true
           }
         }
+      },
+      "GovernancePolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "nickname_ads",
+          "message_ads",
+          "recall",
+          "clear_card",
+          "revision"
+        ],
+        "properties": {
+          "nickname_ads": {
+            "type": "boolean"
+          },
+          "message_ads": {
+            "type": "boolean"
+          },
+          "recall": {
+            "type": "boolean"
+          },
+          "clear_card": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "nullable": true
+      },
+      "GovernancePolicyInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "nickname_ads",
+          "message_ads",
+          "recall",
+          "clear_card",
+          "expected_revision"
+        ],
+        "properties": {
+          "nickname_ads": {
+            "type": "boolean"
+          },
+          "message_ads": {
+            "type": "boolean"
+          },
+          "recall": {
+            "type": "boolean"
+          },
+          "clear_card": {
+            "type": "boolean"
+          },
+          "expected_revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 9007199254740990
+          }
+        }
+      },
+      "GovernancePolicyView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "configurable",
+          "desired",
+          "applied_revision",
+          "state",
+          "clear_card_available",
+          "local"
+        ],
+        "properties": {
+          "configurable": {
+            "type": "boolean"
+          },
+          "desired": {
+            "$ref": "#/components/schemas/GovernancePolicy"
+          },
+          "applied_revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "nullable": true
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "local",
+              "pending",
+              "applied",
+              "stale"
+            ]
+          },
+          "clear_card_available": {
+            "type": "boolean"
+          },
+          "local": {
+            "$ref": "#/components/schemas/GovernanceFlags"
+          }
+        }
+      },
+      "GovernanceTarget": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "platform",
+          "bot",
+          "group"
+        ],
+        "properties": {
+          "platform": {
+            "type": "string",
+            "enum": [
+              "qq",
+              "onebot"
+            ]
+          },
+          "bot": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 32,
+            "pattern": "^[1-9][0-9]{4,31}$"
+          },
+          "group": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 32
+          }
+        },
+        "nullable": true
+      },
+      "GovernanceWorkerSnapshot": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "target",
+          "desired",
+          "policy_id"
+        ],
+        "properties": {
+          "target": {
+            "$ref": "#/components/schemas/GovernanceTarget"
+          },
+          "desired": {
+            "$ref": "#/components/schemas/GovernancePolicy"
+          },
+          "policy_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "Opaque identity of this group and its registered physical target. Compare revisions only within this identity.",
+            "nullable": true
+          }
+        }
+      },
+      "GovernanceWorkerAck": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "revision",
+          "policy_id"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "local": {
+            "$ref": "#/components/schemas/GovernanceFlags"
+          },
+          "policy_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "Opaque identity of this group and its registered physical target. Compare revisions only within this identity."
+          }
+        }
+      },
+      "GovernanceFlags": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "nickname_ads",
+          "message_ads",
+          "recall",
+          "clear_card"
+        ],
+        "properties": {
+          "nickname_ads": {
+            "type": "boolean"
+          },
+          "message_ads": {
+            "type": "boolean"
+          },
+          "recall": {
+            "type": "boolean"
+          },
+          "clear_card": {
+            "type": "boolean"
+          }
+        },
+        "nullable": true
       }
     }
   }

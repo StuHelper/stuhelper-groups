@@ -289,9 +289,11 @@ type Service struct {
 	Bot              Bot
 	// BotPlatform uses the host's deployed group routes. An empty result means no route.
 	BotPlatform func(groupID string) string
-	AI          Analyzer
-	Now         func() time.Time
-	Random      func(int64) (int64, error)
+	// GovernanceTarget resolves a deployer-approved business group to one physical room.
+	GovernanceTarget func(groupID string) (GovernanceTarget, bool)
+	AI               Analyzer
+	Now              func() time.Time
+	Random           func(int64) (int64, error)
 }
 type Page[T any] struct {
 	Items      []T    `json:"items"`

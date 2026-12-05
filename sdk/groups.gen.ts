@@ -375,6 +375,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/groups/{group}/governance-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Read desired and recently applied governance revisions for a currently authorized group. */
+        get: operations["getGovernancePolicy"];
+        /** @description Save all four overrides for one uniquely registered group. Host configuration determines its executor. */
+        put: operations["updateGovernancePolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/operations/governance-policy/worker": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Read the policy for the one group bound by the dedicated worker credential. */
+        get: operations["readGovernancePolicyForWorker"];
+        put?: never;
+        /** @description Reports the locally installed revision for the provisioned group. When no central policy exists, sends revision zero and the local effective flags. Requires the dedicated worker credential. */
+        post: operations["acknowledgeGovernancePolicyWorker"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1306,6 +1342,57 @@ export interface components {
             /** Format: date-time */
             reported_at: string | null;
         };
+        GovernancePolicy: {
+            nickname_ads: boolean;
+            message_ads: boolean;
+            recall: boolean;
+            clear_card: boolean;
+            /** Format: int64 */
+            revision: number;
+        } | null;
+        GovernancePolicyInput: {
+            nickname_ads: boolean;
+            message_ads: boolean;
+            recall: boolean;
+            clear_card: boolean;
+            /** Format: int64 */
+            expected_revision: number;
+        };
+        GovernancePolicyView: {
+            configurable: boolean;
+            desired: components["schemas"]["GovernancePolicy"];
+            /** Format: int64 */
+            applied_revision: number | null;
+            /** @enum {string} */
+            state: "local" | "pending" | "applied" | "stale";
+            clear_card_available: boolean;
+            local: components["schemas"]["GovernanceFlags"];
+        };
+        GovernanceTarget: {
+            /** @enum {string} */
+            platform: "qq" | "onebot";
+            bot: string;
+            group: string;
+        } | null;
+        GovernanceWorkerSnapshot: {
+            target: components["schemas"]["GovernanceTarget"];
+            desired: components["schemas"]["GovernancePolicy"];
+            /** @description Opaque identity of this group and its registered physical target. Compare revisions only within this identity. */
+            policy_id: string | null;
+        };
+        GovernanceWorkerAck: {
+            /** Format: int64 */
+            revision: number;
+            local?: components["schemas"]["GovernanceFlags"];
+            /** @description Opaque identity of this group and its registered physical target. Compare revisions only within this identity. */
+            policy_id: string;
+        };
+        GovernanceFlags: {
+            nickname_ads: boolean;
+            message_ads: boolean;
+            recall: boolean;
+            clear_card: boolean;
+        } | null;
     };
     responses: never;
     parameters: never;
@@ -3034,6 +3121,296 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ArchiveWorkerAck"];
+            };
+        };
+        responses: {
+            /** @description The worker observation was recorded. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unexpected query parameters or invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid authentication. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The host denies worker policy access. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The worker must fetch the current revision before acknowledging it. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid acknowledgment body. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The policy authority is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getGovernancePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current desired revision and effective worker report. Local indicates no managed policy is effective. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovernancePolicyView"];
+                };
+            };
+            /** @description Unexpected query parameters or invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid authentication. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Current identity is not authorized to read this policy. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Group was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The policy authority is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateGovernancePolicy: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GovernancePolicyInput"];
+            };
+        };
+        responses: {
+            /** @description Saved desired revision. Verify applied status using GET. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovernancePolicy"];
+                };
+            };
+            /** @description Invalid policy or idempotency key. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid authentication. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Current identity is not authorized to read this policy. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Group was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Revision changed, idempotency key conflicts, or current executor registration is unavailable. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request does not match the policy schema. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The policy authority is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    readGovernancePolicyForWorker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Null target and policy preserve local protection. A non-null target accompanies a published policy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovernanceWorkerSnapshot"];
+                };
+            };
+            /** @description Unexpected query parameters or invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid authentication. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The host denies worker policy access. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The policy authority is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    acknowledgeGovernancePolicyWorker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GovernanceWorkerAck"];
             };
         };
         responses: {
