@@ -1377,11 +1377,15 @@ export interface components {
         GovernanceWorkerSnapshot: {
             target: components["schemas"]["GovernanceTarget"];
             desired: components["schemas"]["GovernancePolicy"];
+            /** @description Opaque identity of this group and its registered physical target. Compare revisions only within this identity. */
+            policy_id: string | null;
         };
         GovernanceWorkerAck: {
             /** Format: int64 */
             revision: number;
             local?: components["schemas"]["GovernanceFlags"];
+            /** @description Opaque identity of this group and its registered physical target. Compare revisions only within this identity. */
+            policy_id: string;
         };
         GovernanceFlags: {
             nickname_ads: boolean;

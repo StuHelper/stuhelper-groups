@@ -2,6 +2,7 @@ package groups
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"regexp"
@@ -16,6 +17,7 @@ const governancePolicyAction = "governance-policy.configure"
 var (
 	governanceBotID    = regexp.MustCompile(`^[1-9][0-9]{4,31}$`)
 	governanceOneBotID = regexp.MustCompile(`^[1-9][0-9]{4,19}$`)
+	governancePolicyID = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	governanceQQID     = regexp.MustCompile(`^[a-fA-F0-9]{32}$`)
 )
 
@@ -88,11 +90,13 @@ type GovernancePolicyView struct {
 }
 
 type GovernanceWorkerSnapshot struct {
-	Target  *GovernanceTarget `json:"target"`
-	Desired *GovernancePolicy `json:"desired"`
+	PolicyID *string           `json:"policy_id"`
+	Target   *GovernanceTarget `json:"target"`
+	Desired  *GovernancePolicy `json:"desired"`
 }
 
 type GovernanceWorkerAck struct {
+	PolicyID string           `json:"policy_id"`
 	Revision int64            `json:"revision"`
 	Local    *GovernanceFlags `json:"local,omitempty"`
 }
@@ -248,6 +252,11 @@ func (s *Service) UpdateGovernancePolicy(ctx context.Context, caller account.Pri
 	return out, nil
 }
 
+// policyIdentity namespaces the worker's revision history for one registration.
+func policyIdentity(group string, target GovernanceTarget) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(group+"\x00"+target.Platform+"\x00"+target.Bot+"\x00"+target.Group)))
+}
+
 // GovernancePolicyForWorker reads only the business group bound by the host.
 func (s *Service) GovernancePolicyForWorker(ctx context.Context, group string) (GovernanceWorkerSnapshot, error) {
 	var out GovernanceWorkerSnapshot
@@ -264,7 +273,9 @@ func (s *Service) GovernancePolicyForWorker(ctx context.Context, group string) (
 		if err != nil {
 			return err
 		}
+		identity := policyIdentity(group, target)
 		out.Target = &target
+		out.PolicyID = &identity
 		current, err := readGovernanceRecord(tx, group)
 		if err == nil && current.Target == target {
 			out.Desired = &current.Policy
@@ -275,7 +286,7 @@ func (s *Service) GovernancePolicyForWorker(ctx context.Context, group string) (
 }
 
 func (s *Service) AcknowledgeGovernanceWorker(ctx context.Context, group string, ack GovernanceWorkerAck) error {
-	if ack.Revision < 0 || ack.Revision > archivePolicyMaxRevision || (ack.Revision == 0) != (ack.Local != nil) {
+	if !governancePolicyID.MatchString(ack.PolicyID) || ack.Revision < 0 || ack.Revision > archivePolicyMaxRevision || (ack.Revision == 0) != (ack.Local != nil) {
 		return ErrInvalid
 	}
 	return s.runScoped(ctx, []string{group}, func(tx Tx) error {
@@ -298,7 +309,7 @@ func (s *Service) AcknowledgeGovernanceWorker(ctx context.Context, group string,
 		if current.Target == target {
 			expected = current.Policy.Revision
 		}
-		if expected != ack.Revision {
+		if ack.PolicyID != policyIdentity(group, target) || expected != ack.Revision {
 			return NewErrorDetail(ErrConflict, "revision_mismatch", "revision", 0)
 		}
 		observation := governanceObservation{Target: target, Revision: ack.Revision, At: s.now()}

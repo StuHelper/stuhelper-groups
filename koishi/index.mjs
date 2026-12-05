@@ -100,13 +100,16 @@ export function createGroupRuntime(options) {
     if (scope !== governedScope) return { base, policy: base, revision: 0, ready: true };
     const remote = remoteGovernance;
     const policy = remote?.flags ? { ...base, ...remote.flags } : base;
-    return { base, policy, revision: remote?.revision, ready: !!remote && performance.now() < remote.expires };
+    return { base, policy, policyId: remote?.policyId, revision: remote?.revision, ready: !!remote && performance.now() < remote.expires };
+  }
+  function canCheck(event, policy) {
+    return !stopped && activeRoom(event.scope) && event.role === 'member' && !event.automated
+      && !isAdmin(event) && !policy.exempt.has(event.memberId.toUpperCase());
   }
   function canModerate(event, decided) {
     const current = governanceFor(event.scope);
-    return current.ready && decided.ready && current.revision === decided.revision && current.base === decided.base
-      && !stopped && activeRoom(event.scope) && event.role === 'member' && !event.automated && !isAdmin(event)
-      && !current.policy.exempt.has(event.memberId.toUpperCase());
+    return current.ready && decided.ready && current.policyId === decided.policyId && current.revision === decided.revision
+      && current.base === decided.base && canCheck(event, current.policy);
   }
   const archiveSettings = () => {
     if (!options.managedArchiveSettings) return config;
@@ -249,11 +252,10 @@ export function createGroupRuntime(options) {
 
     const decided = governanceFor(event.scope);
     const { policy } = decided;
-    const canCheck = event.role === 'member' && !event.automated && !isAdmin(event) && !policy.exempt.has(event.memberId.toUpperCase());
     const view = { ...event, body: event.analysisBody };
-    const finding = canCheck ? evaluate(view, policy) : null;
+    const finding = canCheck(event, policy) ? evaluate(view, policy) : null;
     const saved = store.capture(event, finding, now());
-    if (!saved?.caseId || !finding || !decided.ready) return;
+    if (!saved?.caseId || !finding) return;
     if (finding.state === 'violation') return job(() => {
       if (canModerate(event, decided)) return moderate(event, decided, finding, saved);
     });
@@ -263,7 +265,7 @@ export function createGroupRuntime(options) {
     activeModel++;
     return job(async () => {
       try {
-        if (!canModerate(event, decided)) return;
+        if (!canCheck(event, policyFor(event.scope))) return;
         const decision = await classifyReview(selected, view, recent, options.fetcher);
         if (decision) store.modelDecision(saved.caseId, decision);
       } finally {
@@ -350,10 +352,12 @@ export function createGroupRuntime(options) {
     pauseArchiveSettings() { remoteSettings = undefined; },
     prepareGovernancePolicy(snapshot) {
       if (!governedScope || stopped || snapshot.scope !== governedScope
-        || !store.acceptGovernanceRevision(governedScope, snapshot.revision, fingerprint(JSON.stringify(snapshot.flags ?? null)))) return;
-      if (remoteGovernance?.revision !== snapshot.revision) remoteGovernance = undefined;
+        || !store.acceptGovernanceRevision(snapshot.policyId, snapshot.revision, fingerprint(JSON.stringify(snapshot.flags ?? null)))) return;
+      if (remoteGovernance?.policyId !== snapshot.policyId || remoteGovernance?.revision !== snapshot.revision) {
+        remoteGovernance = undefined;
+      }
       const local = !snapshot.revision && governanceReceipt(policyFor(governedScope), options.governanceTarget.platform);
-      const receipt = local ? { revision: 0, local } : { revision: snapshot.revision };
+      const receipt = { policy_id: snapshot.policyId, revision: snapshot.revision, ...(local ? { local } : {}) };
       return {
         receipt,
         apply(leaseMs) {

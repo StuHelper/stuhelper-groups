@@ -14,15 +14,19 @@ test('TestGovernancePolicyAppliesOnlyAfterConfirmationAndFailsClosed', async t =
   t.after(() => rm(directory, { recursive: true, force: true }));
   const credential = randomBytes(32).toString('hex');
   const target = { platform: 'onebot', bot: '12345', group: '23456' };
+  const currentPolicy = "a".repeat(64);
+  const reassignedPolicy = "b".repeat(64);
   const other = { ...target, group: '34567' };
   const calls = [];
   const receipts = [];
   const now = Date.now();
+  let classified = 0;
   const source = JSON.stringify({
     seeds: [target, other],
+    model: { endpoint: "http://127.0.0.1:1234", name: "example" },
     defaults: { nicknameAds: true, messageAds: true, recall: true, warning: '群治理提示' },
   });
-  let snapshot = { target, desired: null };
+  let snapshot = { target, policy_id: currentPolicy, desired: null };
   let post = 204;
   let get = 200;
   const server = createServer(async (req, res) => {
@@ -42,7 +46,13 @@ test('TestGovernancePolicyAppliesOnlyAfterConfirmationAndFailsClosed', async t =
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => server.close());
   const open = () => {
-    const runtime = createGroupRuntime({ directory, readConfig: () => source, textElement: text => text, now: () => now, governanceTarget: target });
+    const runtime = createGroupRuntime({
+      directory, readConfig: () => source, textElement: text => text, now: () => now, governanceTarget: target,
+      fetcher: async () => {
+        classified++;
+        return new Response(JSON.stringify({ choices: [{ message: { content: '{"decision":"ad","category":"recruitment"}' } }] }));
+      },
+    });
     const worker = createGovernancePolicyWorker({
       endpoint: `http://127.0.0.1:${server.address().port}`, credential: () => credential, runtime,
     });
@@ -55,12 +65,13 @@ test('TestGovernancePolicyAppliesOnlyAfterConfirmationAndFailsClosed', async t =
     internal: { deleteMsg: id => { calls.push(['recall', id]); } },
     sendMessage: room => { calls.push(['warning', room]); },
   };
-  const violation = (id, group = target.group) => onebotEvent({
+  const violation = (id, group = target.group, review = false) => onebotEvent({
     platform: 'onebot', bot, onebot: {
       self_id: target.bot, group_id: group, user_id: String(45678 + id), time: Math.floor(now / 1000),
       post_type: 'message', message_type: 'group', message_id: String(id),
-      message: [{ type: 'face', data: { id: 15 } }, { type: 'face', data: { id: 16 } }],
-      sender: { role: 'member', card: '代充 GPT 给价', nickname: '组员' },
+      message: review ? [{ type: 'text', data: { text: '看我头像就知道我是做什么的' } }] :
+        [{ type: 'face', data: { id: 15 } }, { type: 'face', data: { id: 16 } }],
+      sender: { role: 'member', card: review ? '普通群名片' : '代充 GPT 给价', nickname: '组员' },
     },
   });
   const incoming = (id, group) => instance.runtime.incoming(violation(id, group).event);
@@ -68,11 +79,11 @@ test('TestGovernancePolicyAppliesOnlyAfterConfirmationAndFailsClosed', async t =
   assert.deepEqual(calls, []);
   assert.equal(instance.runtime.store.summary().messages, 1);
   assert.equal(await instance.worker.refresh(), true);
-  assert.deepEqual(receipts[0], { revision: 0, local: { nickname_ads: true, message_ads: true, recall: true, clear_card: false } });
+  assert.deepEqual(receipts[0], { policy_id: currentPolicy, revision: 0, local: { nickname_ads: true, message_ads: true, recall: true, clear_card: false } });
   await incoming(11);
   assert.deepEqual(calls.splice(0), [['recall', '11'], ['warning', target.group]]);
 
-  snapshot = { target, desired: { revision: 1, nickname_ads: true, message_ads: true, recall: false, clear_card: false } };
+  snapshot = { target, policy_id: currentPolicy, desired: { revision: 2, nickname_ads: true, message_ads: true, recall: false, clear_card: false } };
   post = 409;
   assert.equal(await instance.worker.refresh(), false);
   await incoming(12);
@@ -84,15 +95,24 @@ test('TestGovernancePolicyAppliesOnlyAfterConfirmationAndFailsClosed', async t =
   get = 503;
   assert.equal(await instance.worker.refresh(), false);
   await incoming(14);
+  await instance.runtime.incoming(violation(19, target.group, true).event);
+  assert.equal(classified, 1, 'a paused worker still classifies the archived message');
+  assert.equal(instance.runtime.store.sql("SELECT COUNT(*) AS n FROM violations WHERE state='model-ad'").get().n, 1);
   await incoming(15, other.group);
   assert.deepEqual(calls.splice(0), [['recall', '15'], ['warning', other.group]]);
 
   await instance.close();
   instance = open();
   get = 200;
-  snapshot = { target, desired: null };
+  const published = snapshot.desired;
+  snapshot = { target, policy_id: currentPolicy, desired: null };
   assert.equal(await instance.worker.refresh(), false);
   await incoming(16);
   assert.deepEqual(calls, []);
-  assert.equal(instance.runtime.store.summary().messages, 7);
+  snapshot = { target, policy_id: reassignedPolicy, desired: { ...published, revision: 1 } };
+  assert.equal(await instance.worker.refresh(), true, 'reassigned room accepts its new policy sequence');
+  assert.equal(receipts.at(-1).policy_id, reassignedPolicy);
+  await incoming(17);
+  assert.deepEqual(calls, [['warning', target.group]]);
+  assert.equal(instance.runtime.store.summary().messages, 9);
 });

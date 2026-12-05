@@ -55,7 +55,21 @@ func TestGovernancePolicyRequiresCurrentGroupScopeAndWorkerReceipt(t *testing.T)
 		}
 		return w.Body.Bytes()
 	}
-	request(http.MethodPost, `{"revision":0,"local":{"nickname_ads":false,"message_ads":true,"recall":false,"clear_card":true}}`, 204)
+	workerSnapshot := request(http.MethodGet, "", 200)
+	shape(t, "GovernanceWorkerSnapshot", workerSnapshot)
+	var registered g.GovernanceWorkerSnapshot
+	if err := json.Unmarshal(workerSnapshot, &registered); err != nil || registered.PolicyID == nil {
+		t.Fatal("worker snapshot lacks its registration identity", err)
+	}
+	acknowledge := func(id string, revision int64, local *g.GovernanceFlags, status int) {
+		t.Helper()
+		data, err := json.Marshal(g.GovernanceWorkerAck{PolicyID: id, Revision: revision, Local: local})
+		if err != nil {
+			t.Fatal(err)
+		}
+		request(http.MethodPost, string(data), status)
+	}
+	acknowledge(*registered.PolicyID, 0, &g.GovernanceFlags{MessageAds: true, ClearCard: true}, 204)
 	if p := read(); p.Local == nil || p.Local.NicknameAds || !p.Local.ClearCard || !p.ClearCardAvailable {
 		t.Fatalf("reported local settings not used as initial values: %+v", p)
 	}
@@ -71,8 +85,8 @@ func TestGovernancePolicyRequiresCurrentGroupScopeAndWorkerReceipt(t *testing.T)
 		t.Fatalf("pending policy: %+v", p)
 	}
 	shape(t, "GovernanceWorkerSnapshot", request(http.MethodGet, "", 200))
-	request(http.MethodPost, `{"revision":2}`, 409)
-	request(http.MethodPost, `{"revision":1}`, 204)
+	acknowledge(*registered.PolicyID, 2, nil, 409)
+	acknowledge(*registered.PolicyID, 1, nil, 204)
 	if p := read(); p.State != "applied" || p.AppliedRevision == nil || *p.AppliedRevision != 1 {
 		t.Fatalf("applied policy: %+v", p)
 	}
@@ -87,7 +101,12 @@ func TestGovernancePolicyRequiresCurrentGroupScopeAndWorkerReceipt(t *testing.T)
 	if p := read(); p.State != "local" || p.Desired != nil {
 		t.Fatalf("previous physical group policy followed a new tuple: %+v", p)
 	}
-	request(http.MethodPost, `{"revision":1}`, 409)
+	acknowledge(*registered.PolicyID, 0, &g.GovernanceFlags{}, 409)
+	var reassigned g.GovernanceWorkerSnapshot
+	if err := json.Unmarshal(request(http.MethodGet, "", 200), &reassigned); err != nil ||
+		reassigned.PolicyID == nil || *reassigned.PolicyID == *registered.PolicyID {
+		t.Fatal("reassigned physical target reused the previous registration identity", err)
+	}
 	f.revoked.Store(true)
 	problem(t, api(t, f, manager, http.MethodPut, path, "publish", in), 403, "groups_forbidden")
 }

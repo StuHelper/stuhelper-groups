@@ -6086,7 +6086,8 @@
         "additionalProperties": false,
         "required": [
           "target",
-          "desired"
+          "desired",
+          "policy_id"
         ],
         "properties": {
           "target": {
@@ -6094,6 +6095,12 @@
           },
           "desired": {
             "$ref": "#/components/schemas/GovernancePolicy"
+          },
+          "policy_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "Opaque identity of this group and its registered physical target. Compare revisions only within this identity.",
+            "nullable": true
           }
         }
       },
@@ -6101,7 +6108,8 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "revision"
+          "revision",
+          "policy_id"
         ],
         "properties": {
           "revision": {
@@ -6112,6 +6120,11 @@
           },
           "local": {
             "$ref": "#/components/schemas/GovernanceFlags"
+          },
+          "policy_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "Opaque identity of this group and its registered physical target. Compare revisions only within this identity."
           }
         }
       },

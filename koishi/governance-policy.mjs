@@ -19,10 +19,12 @@ export function governanceReceipt(policy, platform) {
 }
 
 function parseSnapshot(value) {
-  if (typeof value !== 'object' || value === null || Object.keys(value).length !== 2) throw new Error('invalid governance policy');
+  if (typeof value !== 'object' || value === null || Object.keys(value).length !== 3 ||
+    typeof value.policy_id !== 'string' || !/^[0-9a-f]{64}$/.test(value.policy_id)) throw new Error('invalid governance policy');
   const scope = governanceScope(value.target);
+  const policyId = value.policy_id;
   const desired = value.desired;
-  if (desired === null) return { scope, revision: 0 };
+  if (desired === null) return { scope, policyId, revision: 0 };
   if (typeof desired !== 'object' || !desired || Object.keys(desired).length !== 5
     || !Number.isSafeInteger(desired.revision) || desired.revision < 1
     || Object.keys(flagNames).some(key => typeof desired[key] !== 'boolean')
@@ -30,7 +32,7 @@ function parseSnapshot(value) {
     throw new Error('invalid governance revision');
   }
   const flags = Object.fromEntries(Object.entries(flagNames).map(([key, name]) => [name, desired[key]]));
-  return { scope, revision: desired.revision, flags };
+  return { scope, policyId, revision: desired.revision, flags };
 }
 
 export function createGovernancePolicyWorker({ endpoint, credential, runtime, log }) {

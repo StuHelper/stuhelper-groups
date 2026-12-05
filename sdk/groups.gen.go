@@ -2123,14 +2123,20 @@ type GovernanceTargetPlatform string
 
 // GovernanceWorkerAck defines model for GovernanceWorkerAck.
 type GovernanceWorkerAck struct {
-	Local    *GovernanceFlags `json:"local,omitempty"`
-	Revision int64            `json:"revision"`
+	Local *GovernanceFlags `json:"local,omitempty"`
+
+	// PolicyId Opaque identity of this group and its registered physical target. Compare revisions only within this identity.
+	PolicyId string `json:"policy_id"`
+	Revision int64  `json:"revision"`
 }
 
 // GovernanceWorkerSnapshot defines model for GovernanceWorkerSnapshot.
 type GovernanceWorkerSnapshot struct {
 	Desired *GovernancePolicy `json:"desired"`
-	Target  *GovernanceTarget `json:"target"`
+
+	// PolicyId Opaque identity of this group and its registered physical target. Compare revisions only within this identity.
+	PolicyId *string           `json:"policy_id"`
+	Target   *GovernanceTarget `json:"target"`
 }
 
 // GroupConfig defines model for GroupConfig.
