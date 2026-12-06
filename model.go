@@ -132,6 +132,7 @@ type Result struct {
 }
 type Member struct {
 	ID            string    `json:"id"`
+	DisplayLabel  string    `json:"display_label,omitempty"`
 	Joined        bool      `json:"joined"`
 	Owner         string    `json:"owner"`
 	State         string    `json:"state"`
@@ -149,15 +150,17 @@ type Authorizer interface {
 	Evaluate(context.Context, account.Principal, string, admin.Scope) error
 }
 type Action struct {
-	LeaseUntil *time.Time `json:"lease_until,omitempty"`
-	ID         string     `json:"id"`
-	Group      string     `json:"group"`
-	Actor      Actor      `json:"actor"`
-	Capability string     `json:"capability"`
-	Command    Command    `json:"command"`
-	State      string     `json:"state"`
-	Result     string     `json:"result"`
-	Created    time.Time  `json:"created"`
+	LeaseUntil         *time.Time `json:"lease_until,omitempty"`
+	ID                 string     `json:"id"`
+	Group              string     `json:"group"`
+	Actor              Actor      `json:"actor"`
+	ActorDisplayLabel  string     `json:"actor_display_label,omitempty"`
+	TargetDisplayLabel string     `json:"target_display_label,omitempty"`
+	Capability         string     `json:"capability"`
+	Command            Command    `json:"command"`
+	State              string     `json:"state"`
+	Result             string     `json:"result"`
+	Created            time.Time  `json:"created"`
 }
 
 // Bot must deduplicate by Action.ID and query actual outcomes after timeouts.
@@ -237,15 +240,17 @@ type Row struct {
 	CreatedAt time.Time
 }
 type ListQuery struct {
-	Cursor     string
-	CursorTime *time.Time
-	Limit      int
-	Desc       bool
-	State      string
-	Kind       string
-	Joined     *bool
-	Exempt     *bool
-	Recalled   *bool
+	Cursor      string
+	CursorTime  *time.Time
+	Limit       int
+	Desc        bool
+	State       string
+	Kind        string
+	Joined      *bool
+	Exempt      *bool
+	Recalled    *bool
+	GroupSearch string
+	GroupScopes []admin.Scope
 }
 type ReadTx interface {
 	Get(string, string, any) error
@@ -278,13 +283,17 @@ type Service struct {
 	Repo             Repository
 	Auth             Authorizer
 	Facts            FactsProvider
+	Labels           AccountLabels
+	SearchScope      GroupSearchScope
 	FactsPrincipal   account.Principal
 	Bot              Bot
 	// BotPlatform uses the host's deployed group routes. An empty result means no route.
 	BotPlatform func(groupID string) string
-	AI          Analyzer
-	Now         func() time.Time
-	Random      func(int64) (int64, error)
+	// GovernanceTarget resolves a deployer-approved business group to one physical room.
+	GovernanceTarget func(groupID string) (GovernanceTarget, bool)
+	AI               Analyzer
+	Now              func() time.Time
+	Random           func(int64) (int64, error)
 }
 type Page[T any] struct {
 	Items      []T    `json:"items"`

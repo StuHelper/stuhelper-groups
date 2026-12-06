@@ -58,7 +58,7 @@ func TestFanoutReceiverFailuresDoNotBlockHealthyTargetsOrSourceOutbox(t *testing
 		t.Fatal(err)
 	}
 
-	r := command(t, f, manager, "warn-fanout", g.Command{Kind: "warn", Target: user.Key(), Text: "violation"})
+	r := command(t, f, manager, "warn-fanout", g.Command{Kind: "warn", Target: user.Key()})
 	if _, err := f.s.Execute(ctx, "g", r.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func TestExecuteRevocationCancelsActionAndFinishPreservesExecutedWarn(t *testing
 	if _, err := configureCurrent(t, f, manager, "enable-warn-limit", cfg); err != nil {
 		t.Fatal(err)
 	}
-	warnRes := command(t, f, manager, "warn-limit-hit", g.Command{Kind: "warn", Target: user.Key(), Text: "hit limit"})
+	warnRes := command(t, f, manager, "warn-limit-hit", g.Command{Kind: "warn", Target: user.Key()})
 
 	tb := &togglingBot{}
 	tb.onExecute = func() {
@@ -153,7 +153,7 @@ func TestExecuteRevocationCancelsActionAndFinishPreservesExecutedWarn(t *testing
 
 func TestUnknownWarningAfterRevocationUsesActualResult(t *testing.T) {
 	f := setup(t)
-	r := command(t, f, manager, "warn", g.Command{Kind: "warn", Text: "reason", Target: user.Key()})
+	r := command(t, f, manager, "warn", g.Command{Kind: "warn", Target: user.Key()})
 	f.bot.timeout = true
 	if a, err := f.s.Execute(ctx, "g", r.ID); err == nil || a.State != "unknown" {
 		t.Fatal(a, err)

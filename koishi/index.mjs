@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { setTimeout as pause } from 'node:timers/promises';
 import { onebotEvent, officialApplication, officialMessage, officialRoom, parseAnswers } from './adapters.mjs';
 import { canonicalMember, parseGroupConfig, scopeKey } from './config.mjs';
+import { governanceReceipt, governanceScope } from './governance-policy.mjs';
 import { evaluate, classifyReview, fingerprint } from './moderation.mjs';
 import { GroupStore } from './store.mjs';
 
@@ -53,6 +54,9 @@ export function createGroupRuntime(options) {
   const propagate = options.sleep ?? pause;
   let source = options.initialConfig ?? readConfig();
   let config = parseGroupConfig(source);
+  let remoteSettings;
+  let remoteGovernance;
+  const governedScope = options.governanceTarget && governanceScope(options.governanceTarget);
   const store = new GroupStore(directory, config.capacityMiB);
   let stopped = false;
   let activeActions = 0;
@@ -91,6 +95,26 @@ export function createGroupRuntime(options) {
   }
 
   const policyFor = scope => config.policies.get(scope) ?? config.defaults;
+  function governanceFor(scope) {
+    const base = policyFor(scope);
+    if (scope !== governedScope) return { base, policy: base, revision: 0, ready: true };
+    const remote = remoteGovernance;
+    const policy = remote?.flags ? { ...base, ...remote.flags } : base;
+    return { base, policy, policyId: remote?.policyId, revision: remote?.revision, ready: !!remote && performance.now() < remote.expires };
+  }
+  function canCheck(event, policy) {
+    return !stopped && activeRoom(event.scope) && event.role === 'member' && !event.automated
+      && !isAdmin(event) && !policy.exempt.has(event.memberId.toUpperCase());
+  }
+  function canModerate(event, decided) {
+    const current = governanceFor(event.scope);
+    return current.ready && decided.ready && current.policyId === decided.policyId && current.revision === decided.revision
+      && current.base === decided.base && canCheck(event, current.policy);
+  }
+  const archiveSettings = () => {
+    if (!options.managedArchiveSettings) return config;
+    return remoteSettings && performance.now() < remoteSettings.expires ? remoteSettings : undefined;
+  };
   const isAdmin = event => config.admins.has(scopeKey(event.platform, event.botId, event.memberId));
   function activeRoom(scope) {
     const room = store.room(scope);
@@ -99,8 +123,8 @@ export function createGroupRuntime(options) {
 
   function setMembership(event, joined) {
     if (!event || stopped) return;
-    const policy = config.enrollment;
-    const auto = policy.enabled && policy.platforms.has(event.platform) && now() <= policy.until;
+    const policy = archiveSettings()?.enrollment;
+    const auto = !!policy?.enabled && policy.platforms.has(event.platform) && now() <= policy.until;
     store.membership(event, joined, auto, now());
   }
 
@@ -178,10 +202,12 @@ export function createGroupRuntime(options) {
     return { kind, status: result };
   }
 
-  async function moderate(event, policy, finding, saved) {
+  async function moderate(event, decided, finding, saved) {
+    const { policy } = decided;
     const completed = [];
     if (policy.recall && finding.recall) {
-      const result = await action(event, saved.caseId, 'recall', event.id, async () => {
+      const result = await action(event, saved.caseId, 'recall', event.id, async signal => {
+        if (signal.aborted || !canModerate(event, decided)) return 'skipped';
         if (event.platform === 'qq') {
           if (now() - event.sentAt >= 120000) return 'expired';
           await event.bot.internal.deleteMessage(event.groupId, event.externalId);
@@ -196,9 +222,10 @@ export function createGroupRuntime(options) {
     }
     if (policy.clearCard && finding.clearCard && saved.first) {
       const result = await action(event, saved.caseId, 'clear-card', saved.caseId, async signal => {
+        if (signal.aborted || !canModerate(event, decided)) return 'skipped';
         if (event.platform !== 'onebot') return 'unsupported';
         const current = await event.bot.internal.getGroupMemberInfo(event.groupId, event.memberId, true);
-        if (signal.aborted || stopped || !activeRoom(event.scope)) return 'skipped';
+        if (signal.aborted || !canModerate(event, decided)) return 'skipped';
         if (current?.card !== event.nickname || current?.role !== 'member') return 'skipped';
         await event.bot.internal.setGroupCard(event.groupId, event.memberId, '');
         if (signal.aborted || stopped) return 'unknown';
@@ -207,12 +234,14 @@ export function createGroupRuntime(options) {
       });
       completed.push(result);
     }
-    if (!activeRoom(event.scope)) return;
+    if (!canModerate(event, decided)) return;
     if (saved.first && policy.warning) {
-      await action(event, saved.caseId, 'warning', saved.caseId, () => send(event, template(policy.warning, event, finding), 2));
+      await action(event, saved.caseId, 'warning', saved.caseId, signal =>
+        signal.aborted || !canModerate(event, decided) ? 'skipped' : send(event, template(policy.warning, event, finding), 2));
     }
     if (saved.first && policy.result) {
-      await action(event, saved.caseId, 'result', saved.caseId, () => send(event, template(policy.result, event, finding, completed), 3));
+      await action(event, saved.caseId, 'result', saved.caseId, signal =>
+        signal.aborted || !canModerate(event, decided) ? 'skipped' : send(event, template(policy.result, event, finding, completed), 3));
     }
   }
 
@@ -221,14 +250,14 @@ export function createGroupRuntime(options) {
     if (management.has(event.commandText) && isAdmin(event) && !event.automated) return command(event);
     if (!activeRoom(event.scope)) return;
 
-    const policy = policyFor(event.scope);
-    const canCheck = event.role === 'member' && !event.automated && !isAdmin(event) && !policy.exempt.has(event.memberId.toUpperCase());
+    const decided = governanceFor(event.scope);
+    const { policy } = decided;
     const view = { ...event, body: event.analysisBody };
-    const finding = canCheck ? evaluate(view, policy) : null;
+    const finding = canCheck(event, policy) ? evaluate(view, policy) : null;
     const saved = store.capture(event, finding, now());
     if (!saved?.caseId || !finding) return;
     if (finding.state === 'violation') return job(() => {
-      if (activeRoom(event.scope)) return moderate(event, policy, finding, saved);
+      if (canModerate(event, decided)) return moderate(event, decided, finding, saved);
     });
     if (!config.model || activeModel >= 2) return;
     const recent = store.recent(event.scope, event.memberId, event.id);
@@ -236,6 +265,7 @@ export function createGroupRuntime(options) {
     activeModel++;
     return job(async () => {
       try {
+        if (!canCheck(event, policyFor(event.scope))) return;
         const decision = await classifyReview(selected, view, recent, options.fetcher);
         if (decision) store.modelDecision(saved.caseId, decision);
       } finally {
@@ -293,16 +323,63 @@ export function createGroupRuntime(options) {
       configRejected = true;
     }
   }, 5000).unref();
-  const cleanup = setInterval(() => {
-    const days = config.retentionDays;
-    if (days === null) return;
+  function pruneArchive() {
+    const days = archiveSettings()?.retentionDays;
+    if (days == null || stopped) return;
     try { store.prune(now(), days); } catch (error) {
       log('archive retention failed', codeOf(error) ?? 'unknown');
     }
-  }, 60000).unref();
+  }
+  const cleanup = setInterval(pruneArchive, 60000).unref();
 
   return {
-    store, refresh, incoming, admission,
+    store, refresh, incoming, admission, pruneArchive,
+    prepareArchiveSettings(policy) {
+      if (!options.managedArchiveSettings || stopped) return;
+      if (!store.acceptArchiveSettings(policy.revision, fingerprint(JSON.stringify(policy)))) return;
+      if (remoteSettings?.revision !== policy.revision) remoteSettings = undefined;
+      return leaseMs => {
+        if (stopped) return false;
+        remoteSettings = {
+          revision: policy.revision,
+          retentionDays: policy.retentionDays,
+          enrollment: { ...policy.enrollment, platforms: new Set(policy.enrollment.platforms) },
+          expires: performance.now() + leaseMs,
+        };
+        return true;
+      };
+    },
+    pauseArchiveSettings() { remoteSettings = undefined; },
+    prepareGovernancePolicy(snapshot) {
+      if (!governedScope || stopped || snapshot.scope !== governedScope
+        || !store.acceptGovernanceRevision(snapshot.policyId, snapshot.revision, fingerprint(JSON.stringify(snapshot.flags ?? null)))) return;
+      if (remoteGovernance?.policyId !== snapshot.policyId || remoteGovernance?.revision !== snapshot.revision) {
+        remoteGovernance = undefined;
+      }
+      const local = !snapshot.revision && governanceReceipt(policyFor(governedScope), options.governanceTarget.platform);
+      const receipt = { policy_id: snapshot.policyId, revision: snapshot.revision, ...(local ? { local } : {}) };
+      return {
+        receipt,
+        apply(leaseMs) {
+          if (stopped) return false;
+          remoteGovernance = { ...snapshot, expires: performance.now() + leaseMs };
+          return true;
+        },
+      };
+    },
+    pauseGovernancePolicy() { remoteGovernance = undefined; },
+    governancePolicyStatus() {
+      const current = governanceFor(governedScope);
+      if (!governedScope) return { state: 'local', revision: null };
+      if (!current.ready) return { state: 'paused', revision: null };
+      return { state: current.revision ? 'active' : 'local', revision: current.revision };
+    },
+    archiveSettingsStatus() {
+      if (!options.managedArchiveSettings) return { state: 'local', revision: null };
+      const current = archiveSettings();
+      if (!current?.revision) return { state: 'paused', revision: null };
+      return { state: 'active', revision: current.revision };
+    },
     setMembership: (event, joined) => setMembership(event, joined),
     arrived: event => { if (event?.memberId && !stopped) store.memberJoined(event.scope, event.memberId); },
     recall: event => { if (event?.externalId && !stopped) store.recalled(event.scope, event.externalId); },

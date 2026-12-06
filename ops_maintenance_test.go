@@ -27,7 +27,7 @@ func TestCancelAndRetryActionsQueueRecoveryAndGroupAudit(t *testing.T) {
 			id := fmt.Sprintf("stuck-%04d", i)
 			if e := tx.Put("g/actions", id, g.Action{
 				ID: id, Group: "g", Actor: g.Actor(manager), Capability: "groups.manage",
-				Command: g.Command{Kind: "warn", Target: user.Key(), Text: "queued"},
+				Command: g.Command{Kind: "warn", Target: user.Key()},
 				State:   "pending", Created: f.now,
 			}); e != nil {
 				return e
@@ -37,16 +37,16 @@ func TestCancelAndRetryActionsQueueRecoveryAndGroupAudit(t *testing.T) {
 	}); e != nil {
 		t.Fatal(e)
 	}
-	if _, e := f.s.Command(ctx, manager, "g", "blocked-by-cap", g.Command{Kind: "warn", Target: user.Key(), Text: "blocked"}); !errors.Is(e, g.ErrCooldown) {
+	if _, e := f.s.Command(ctx, manager, "g", "blocked-by-cap", g.Command{Kind: "warn", Target: user.Key()}); !errors.Is(e, g.ErrCooldown) {
 		t.Fatalf("expected ErrCooldown at 1000 pending actions, got %v", e)
 	}
 
-	cancelRes := command(t, f, manager, "rescue-cancel", g.Command{Kind: "cancel_action", Target: "stuck-0000", Text: "clear_queue"})
+	cancelRes := command(t, f, manager, "rescue-cancel", g.Command{Kind: "cancel_action", Target: "stuck-0000"})
 	if cancelRes.State != "cancelled" || cancelRes.ID != "stuck-0000" {
 		t.Fatalf("unexpected cancel_action result: %+v", cancelRes)
 	}
 	// Queue capacity is now 999 -> new action succeeds!
-	newWarn := command(t, f, manager, "after-rescue", g.Command{Kind: "warn", Target: user.Key(), Text: "recovered"})
+	newWarn := command(t, f, manager, "after-rescue", g.Command{Kind: "warn", Target: user.Key()})
 	if newWarn.State != "pending" {
 		t.Fatalf("queue remained blocked after cancelling pending action: %+v", newWarn)
 	}
@@ -99,7 +99,7 @@ func TestCancelAndRetryActionsQueueRecoveryAndGroupAudit(t *testing.T) {
 	}
 	f.bot.failure = false
 
-	retryRes := command(t, f, manager, "kick-retry", g.Command{Kind: "retry_action", Target: orig.ID, Text: "adapter_recovered"})
+	retryRes := command(t, f, manager, "kick-retry", g.Command{Kind: "retry_action", Target: orig.ID})
 	if retryRes.State != "pending" || retryRes.ID == orig.ID || retryRes.Detail != orig.ID {
 		t.Fatalf("unexpected retry_action result: %+v", retryRes)
 	}
@@ -168,7 +168,7 @@ func TestPeriodicMaintenanceCleansExpiredReceiptsSentOutboxAndFrequencyWindows(t
 	// Create old receipt, batch_input, confirmed outbox event, unsent outbox event, and frequency window at t0.
 	command(t, f, manager, "old-cmd", g.Command{Kind: "rule", Target: user.Key(), Message: "m1", Text: "hello"})
 	putBatchMember(t, f, user.Key(), "restored", true)
-	if _, e := f.s.Batch(ctx, manager, "g", "old-batch", g.Bulk{Targets: []string{user.Key()}, Command: g.Command{Kind: "warn", Text: "old"}}); e != nil {
+	if _, e := f.s.Batch(ctx, manager, "g", "old-batch", g.Bulk{Targets: []string{user.Key()}, Command: g.Command{Kind: "warn"}}); e != nil {
 		t.Fatal(e)
 	}
 	f.r.Now = func() time.Time { return f.now }

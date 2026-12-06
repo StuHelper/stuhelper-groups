@@ -1,5 +1,5 @@
 id: groups
-version: 0.6.0
+version: 0.7.0
 kind: module
 api: 1
 critical: false
@@ -25,7 +25,12 @@ capabilities:
   - groups.messages.recall
 specifications:
   - docs/spec/account-query.md
+  - docs/spec/koishi-governance.md
 scenario_tests:
+  QQ-GOVERNANCE-01:
+    - governance_policy_test.go#TestGovernancePolicyRequiresCurrentGroupScopeAndWorkerReceipt
+    - governance_policy_test.go#TestGovernanceTargetRejectsAliasesAndDuplicatePhysicalRooms
+    - koishi/governance-policy.test.mjs#TestGovernancePolicyAppliesOnlyAfterConfirmationAndFailsClosed
   IQ-02:
     - postgres/query_write_test.go#TestAccountQueryRepositoryWritesRefreshTime
     - accountquery/query_test.go#TestAccountQueryAuthorizationAndFailures
@@ -106,6 +111,11 @@ scenario_tests:
     - delivery_membership_test.go#TestRelayStopsFailedSubjectWithinBatchAndDeliversOthers
     - api_v03_test.go#TestEveryCollectionTypedPaginationAndAuthorization
     - api_v03_test.go#TestCommandDiscriminatorRequiresKindSpecificFields
+    - api_v03_test.go#TestAdminGroupCommandsUseAutomaticAudit
+    - api_v03_test.go#TestBulkBlacklistRejectsReasonsAndOmitsHistoricalReasons
+    - api_v03_test.go#TestGroupsSearchMatchesNamesAndMaskedNumbersWithinCurrentScope
+    - api_v03_test.go#TestGroupsLabelsCheckScopeAndRevocationBeforeDisclosure
+    - api_v03_test.go#TestGroupActionDetailReturnsCurrentScopedOutcome
     - api_v03_test.go#TestExplicitErrorResponsesAndBulkDiscriminator
     - integration_test.go#TestRulesCardsReportAndBatchPreview
     - observability_pagination_test.go#TestTypedCollectionDecodingAndGenericPageRoutes
@@ -137,6 +147,9 @@ scenario_tests:
   QQ-13:
     - audit_admission_test.go#TestAdmissionUsesDeployedChannelAndOptionalConnect
   QQ-14:
+    - archive_settings_test.go#TestArchiveSettingsAreGlobalRevisionedAndAudited
+    - archive_settings_test.go#TestArchiveWorkerRejectsUpdatePolicyClaims
+    - koishi/archive-settings.test.mjs#TestArchiveSettingsReachIndependentWorkerAndFailClosed
     - koishi/runtime.test.mjs#TestLocalArchiveWhitelistAndDeduplication
     - koishi/runtime.test.mjs#TestLocalArchiveRetentionCanBePausedAndResumed
     - koishi/runtime.test.mjs#TestLocalArchiveCapacityCanBeRemoved

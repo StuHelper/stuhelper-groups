@@ -135,6 +135,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/groups/{group}/actions/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Return the current receipt for one group action after rechecking group access. */
+        get: operations["getGroupAction"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/groups/{group}/reports": {
         parameters: {
             query?: never;
@@ -322,6 +339,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/groups/operations/archive-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Read the platform-wide group archive policy. */
+        get: operations["getArchiveSettings"];
+        /** @description Publish the group archive policy for the worker. Records an audit entry and emits a revision event. */
+        put: operations["updateArchiveSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/operations/archive-settings/worker": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Fetch a revision for the independently deployed archive worker, using its dedicated read-only credential. */
+        get: operations["readArchiveSettingsForWorker"];
+        put?: never;
+        /** @description Report the effective policy revision accepted by the archive worker. This credential cannot update settings. */
+        post: operations["acknowledgeArchiveSettingsWorker"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{group}/governance-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Read desired and recently applied governance revisions for a currently authorized group. */
+        get: operations["getGovernancePolicy"];
+        /** @description Save all four overrides for one uniquely registered group. Host configuration determines its executor. */
+        put: operations["updateGovernancePolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/operations/governance-policy/worker": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Read the policy for the one group bound by the dedicated worker credential. */
+        get: operations["readGovernancePolicyForWorker"];
+        put?: never;
+        /** @description Reports the locally installed revision for the provisioned group. When no central policy exists, sends revision zero and the local effective flags. Requires the dedicated worker credential. */
+        post: operations["acknowledgeGovernancePolicyWorker"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -382,10 +471,10 @@ export interface components {
             executed: components["schemas"]["BulkItems"];
             skipped: components["schemas"]["BulkSkippedItem"][];
         };
+        /** @description Apply or remove a blacklist entry for the specified groups. Records the actor, scope, target, action, outcome and time automatically. */
         BlacklistInput: {
             groups: string[];
             target: string;
-            reason: string;
             /** Format: int64 */
             seconds: number;
             remove: boolean;
@@ -425,6 +514,8 @@ export interface components {
             muted_until: string;
             id: string;
             joined: boolean;
+            /** @description Current published profile nickname when available. Resolved after authorizing the group list. */
+            display_label?: string;
         };
         Action: {
             id: string;
@@ -442,6 +533,10 @@ export interface components {
              * @description Execution lease deadline; present only while executing.
              */
             lease_until?: string;
+            /** @description Current published profile nickname when available. Resolved after authorizing the group list. */
+            actor_display_label?: string;
+            /** @description Current published profile nickname when available. Resolved after authorizing the group list. */
+            target_display_label?: string;
         };
         Message: {
             id: string;
@@ -471,6 +566,10 @@ export interface components {
             /** Format: date-time */
             updated?: string;
             id: string;
+            /** @description Current published profile nickname when available. Resolved after authorizing the group list. */
+            reporter_display_label?: string;
+            /** @description Current published profile nickname when available. Resolved after authorizing the group list. */
+            target_display_label?: string;
         };
         Hit: {
             owner: string;
@@ -480,6 +579,8 @@ export interface components {
             /** Format: date-time */
             created?: string;
             id: string;
+            /** @description Current published profile nickname when available. Resolved after authorizing the group list. */
+            display_label?: string;
         };
         Subscription: {
             receiver: string;
@@ -500,7 +601,6 @@ export interface components {
         };
         Blacklist: {
             id: string;
-            reason: string;
             /** Format: date-time */
             until: string;
             permanent: boolean;
@@ -508,6 +608,8 @@ export interface components {
             created?: string;
             /** Format: date-time */
             updated?: string;
+            /** @description Current published profile nickname when available. Resolved after authorizing the group list. */
+            display_label?: string;
         };
         Warnings: {
             id: string;
@@ -516,12 +618,13 @@ export interface components {
         };
         Watch: {
             enabled: boolean;
-            reason: string;
             /** Format: date-time */
             created?: string;
             /** Format: date-time */
             updated?: string;
             id: string;
+            /** @description Current published profile nickname when available. Resolved after authorizing the group list. */
+            display_label?: string;
         };
         Delivery: {
             receiver: string;
@@ -797,7 +900,6 @@ export interface components {
              */
             kind: "extend";
             target: string;
-            text: string;
             /** Format: int64 */
             seconds: number;
         };
@@ -809,7 +911,6 @@ export interface components {
              */
             kind: "exempt";
             target: string;
-            text: string;
         };
         /** @description Management command; revokes member exemption and re-evaluates current admission eligibility. */
         UnexemptCommand: {
@@ -819,7 +920,6 @@ export interface components {
              */
             kind: "unexempt";
             target: string;
-            text: string;
         };
         /** @description Management command; requires current group-scoped capability. */
         WarnCommand: {
@@ -829,7 +929,6 @@ export interface components {
              */
             kind: "warn";
             target: string;
-            text: string;
         };
         /** @description Management command; requires current group-scoped capability. */
         MuteCommand: {
@@ -841,7 +940,6 @@ export interface components {
             target: string;
             /** Format: int64 */
             seconds: number;
-            text?: string;
         };
         /** @description Management command; requires current group-scoped capability. */
         UnmuteCommand: {
@@ -860,7 +958,6 @@ export interface components {
              */
             kind: "kick";
             target: string;
-            text?: string;
         };
         /** @description Management command; requires current group-scoped capability. */
         BlacklistCommand: {
@@ -870,8 +967,10 @@ export interface components {
              */
             kind: "blacklist";
             target: string;
-            text: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Duration in seconds. A value of zero or omission applies a permanent blacklist entry.
+             */
             seconds?: number;
         };
         /** @description Management command; requires current group-scoped capability. */
@@ -980,7 +1079,6 @@ export interface components {
             kind: "watch";
             target: string;
             enabled: boolean;
-            text?: string;
         };
         /** @description Management command; requires current group-scoped capability. */
         AiExecuteCommand: {
@@ -998,7 +1096,6 @@ export interface components {
              * @enum {string}
              */
             kind: "warn";
-            text: string;
         };
         /** @description Management command; requires current group-scoped capability. */
         MuteBatchCommand: {
@@ -1009,7 +1106,6 @@ export interface components {
             kind: "mute";
             /** Format: int64 */
             seconds: number;
-            text?: string;
         };
         /** @description Management command; requires current group-scoped capability. */
         UnmuteBatchCommand: {
@@ -1026,7 +1122,6 @@ export interface components {
              * @enum {string}
              */
             kind: "kick";
-            text?: string;
         };
         /** @description Management command; requires current group-scoped capability. */
         RecheckBatchCommand: {
@@ -1043,7 +1138,6 @@ export interface components {
              * @enum {string}
              */
             kind: "extend";
-            text: string;
             /** Format: int64 */
             seconds: number;
         };
@@ -1054,7 +1148,6 @@ export interface components {
              * @enum {string}
              */
             kind: "exempt";
-            text: string;
         };
         /** @description Management command; revokes member exemption and re-evaluates current admission eligibility. */
         UnexemptBatchCommand: {
@@ -1063,7 +1156,6 @@ export interface components {
              * @enum {string}
              */
             kind: "unexempt";
-            text: string;
         };
         /** @description Management command; requires current group-scoped capability. */
         CardBatchCommand: {
@@ -1136,7 +1228,6 @@ export interface components {
              */
             kind: "cancel_action";
             target: string;
-            text?: string;
         };
         /** @description Management command; queues a controlled retry for a confirmed failed bot action. */
         RetryActionCommand: {
@@ -1146,7 +1237,6 @@ export interface components {
              */
             kind: "retry_action";
             target: string;
-            text?: string;
         };
         AuditEntry: {
             id: string;
@@ -1209,6 +1299,100 @@ export interface components {
             /** @description Human-readable explanation in Chinese. */
             reason: string;
         };
+        ArchiveEnrollmentSettings: {
+            enabled: boolean;
+            platforms: ("qq" | "onebot")[];
+            /**
+             * Format: date-time
+             * @description A future cutoff and at least one platform are required when enabling automatic enrollment.
+             */
+            until: string | null;
+        };
+        ArchiveSettings: {
+            /** Format: int64 */
+            revision: number;
+            automatic_enrollment: components["schemas"]["ArchiveEnrollmentSettings"];
+            /** @description Archive retention in days. Null suspends automatic cleanup. */
+            retention_days: number | null;
+        };
+        ArchiveSettingsInput: {
+            /** Format: int64 */
+            expected_revision: number;
+            automatic_enrollment: components["schemas"]["ArchiveEnrollmentSettings"];
+            /** @description Archive retention in days. Null suspends automatic cleanup. */
+            retention_days: number | null;
+        };
+        ArchiveSettingsRead: {
+            /** Format: int64 */
+            revision: number;
+            automatic_enrollment: components["schemas"]["ArchiveEnrollmentSettings"];
+            /** @description Archive retention in days. Null suspends automatic cleanup. */
+            retention_days: number | null;
+            worker: components["schemas"]["ArchiveWorkerStatus"];
+        };
+        ArchiveWorkerAck: {
+            /** Format: int64 */
+            revision: number;
+        };
+        ArchiveWorkerStatus: {
+            /** @enum {string} */
+            state: "unreported" | "awaiting_policy" | "behind" | "applied" | "stale";
+            /** Format: int64 */
+            reported_revision: number | null;
+            /** Format: date-time */
+            reported_at: string | null;
+        };
+        GovernancePolicy: {
+            nickname_ads: boolean;
+            message_ads: boolean;
+            recall: boolean;
+            clear_card: boolean;
+            /** Format: int64 */
+            revision: number;
+        } | null;
+        GovernancePolicyInput: {
+            nickname_ads: boolean;
+            message_ads: boolean;
+            recall: boolean;
+            clear_card: boolean;
+            /** Format: int64 */
+            expected_revision: number;
+        };
+        GovernancePolicyView: {
+            configurable: boolean;
+            desired: components["schemas"]["GovernancePolicy"];
+            /** Format: int64 */
+            applied_revision: number | null;
+            /** @enum {string} */
+            state: "local" | "pending" | "applied" | "stale";
+            clear_card_available: boolean;
+            local: components["schemas"]["GovernanceFlags"];
+        };
+        GovernanceTarget: {
+            /** @enum {string} */
+            platform: "qq" | "onebot";
+            bot: string;
+            group: string;
+        } | null;
+        GovernanceWorkerSnapshot: {
+            target: components["schemas"]["GovernanceTarget"];
+            desired: components["schemas"]["GovernancePolicy"];
+            /** @description Opaque identity of this group and its registered physical target. Compare revisions only within this identity. */
+            policy_id: string | null;
+        };
+        GovernanceWorkerAck: {
+            /** Format: int64 */
+            revision: number;
+            local?: components["schemas"]["GovernanceFlags"];
+            /** @description Opaque identity of this group and its registered physical target. Compare revisions only within this identity. */
+            policy_id: string;
+        };
+        GovernanceFlags: {
+            nickname_ads: boolean;
+            message_ads: boolean;
+            recall: boolean;
+            clear_card: boolean;
+        } | null;
     };
     responses: never;
     parameters: never;
@@ -1652,6 +1836,8 @@ export interface operations {
             query?: {
                 cursor?: string;
                 limit?: number;
+                /** @description Case-insensitive group name substring or substring of the displayed masked number. */
+                q?: string;
             };
             header?: never;
             path?: never;
@@ -1870,6 +2056,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActionPage"];
+                };
+            };
+            /** @description groups_invalid_request: Malformed JSON, invalid pagination or missing/invalid idempotency key. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description groups_unauthenticated: Missing or invalid authenticated identity. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description groups_forbidden: Current identity cannot perform this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description groups_not_found: Requested group, member, message or related object does not exist. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description groups_unavailable: Database, authorization or fact provider is unavailable, or an upstream result cannot be verified. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getGroupAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+                action: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current group action. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Action"];
                 };
             };
             /** @description groups_invalid_request: Malformed JSON, invalid pagination or missing/invalid idempotency key. */
@@ -2655,6 +2909,564 @@ export interface operations {
                 };
             };
             /** @description groups_unavailable: Database or fact provider is unavailable, or an upstream result cannot be verified. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getArchiveSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current revision. Revision 0 indicates that no policy has been saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveSettingsRead"];
+                };
+            };
+            /** @description Unexpected query parameters or invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid authentication. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Current identity is not authorized to read this policy. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The policy authority is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateArchiveSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArchiveSettingsInput"];
+            };
+        };
+        responses: {
+            /** @description Current revision. Revision 0 indicates that no policy has been saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveSettings"];
+                };
+            };
+            /** @description Invalid policy or idempotency key. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid authentication. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Current identity is not authorized to read this policy. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Revision mismatch or idempotency key reuse. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request does not match the policy schema. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The policy authority is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    readArchiveSettingsForWorker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current revision. Revision 0 indicates that no policy has been saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveSettings"];
+                };
+            };
+            /** @description Unexpected query parameters or invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid authentication. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The host denies worker policy access. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The policy authority is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    acknowledgeArchiveSettingsWorker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArchiveWorkerAck"];
+            };
+        };
+        responses: {
+            /** @description The worker observation was recorded. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unexpected query parameters or invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid authentication. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The host denies worker policy access. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The worker must fetch the current revision before acknowledging it. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid acknowledgment body. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The policy authority is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getGovernancePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current desired revision and effective worker report. Local indicates no managed policy is effective. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovernancePolicyView"];
+                };
+            };
+            /** @description Unexpected query parameters or invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid authentication. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Current identity is not authorized to read this policy. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Group was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The policy authority is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateGovernancePolicy: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GovernancePolicyInput"];
+            };
+        };
+        responses: {
+            /** @description Saved desired revision. Verify applied status using GET. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovernancePolicy"];
+                };
+            };
+            /** @description Invalid policy or idempotency key. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid authentication. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Current identity is not authorized to read this policy. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Group was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Revision changed, idempotency key conflicts, or current executor registration is unavailable. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request does not match the policy schema. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The policy authority is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    readGovernancePolicyForWorker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Null target and policy preserve local protection. A non-null target accompanies a published policy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovernanceWorkerSnapshot"];
+                };
+            };
+            /** @description Unexpected query parameters or invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid authentication. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The host denies worker policy access. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The policy authority is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    acknowledgeGovernancePolicyWorker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GovernanceWorkerAck"];
+            };
+        };
+        responses: {
+            /** @description The worker observation was recorded. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unexpected query parameters or invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid authentication. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The host denies worker policy access. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The worker must fetch the current revision before acknowledging it. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid acknowledgment body. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The policy authority is unavailable. */
             503: {
                 headers: {
                     [name: string]: unknown;

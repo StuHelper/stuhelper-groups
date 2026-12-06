@@ -62,7 +62,7 @@ func TestProblemSubcodesRetryAfterAndConfigFieldDiagnostics(t *testing.T) {
 	}); e != nil {
 		t.Fatal(e)
 	}
-	qFull := api(t, f, manager, "POST", "/api/v1/groups/g/commands", "warn-full", map[string]any{"kind": "warn", "target": user.Key(), "text": "full"})
+	qFull := api(t, f, manager, "POST", "/api/v1/groups/g/commands", "warn-full", map[string]any{"kind": "warn", "target": user.Key()})
 	pq := decodeProblem(t, qFull, 409, "groups_cooldown")
 	if pq.Reason != "action_queue_full" || pq.RetryAfterSeconds != nil || qFull.Header().Get("Retry-After") != "" {
 		t.Fatalf("unexpected queue full problem: %+v header=%q", pq, qFull.Header().Get("Retry-After"))

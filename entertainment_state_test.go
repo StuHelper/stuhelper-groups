@@ -13,8 +13,8 @@ func TestExemptionAndMuteOutcome(t *testing.T) {
 	if err := f.s.MemberEvent(ctx, "g", event("join", "qq-bot", "g", "groups.member_joined", 1), user.Key()); err != nil {
 		t.Fatal(err)
 	}
-	command(t, f, manager, "extend", g.Command{Kind: "extend", Target: user.Key(), Text: "approved", Seconds: 100})
-	command(t, f, manager, "exempt", g.Command{Kind: "exempt", Target: user.Key(), Text: "approved"})
+	command(t, f, manager, "extend", g.Command{Kind: "extend", Target: user.Key(), Seconds: 100})
+	command(t, f, manager, "exempt", g.Command{Kind: "exempt", Target: user.Key()})
 	m, err := f.s.Progress(ctx, user, "g")
 	if err != nil || m.Extended || !m.Deadline.IsZero() {
 		t.Fatal(m, err)
@@ -25,7 +25,7 @@ func TestExemptionAndMuteOutcome(t *testing.T) {
 		r := command(t, f, user, "play-"+outcome, g.Command{Kind: "self_mute"})
 		f.bot.failure = i == 0
 		if i == 2 {
-			command(t, f, manager, "ban", g.Command{Kind: "blacklist", Target: user.Key(), Text: "restricted"})
+			command(t, f, manager, "ban", g.Command{Kind: "blacklist", Target: user.Key()})
 		}
 		a, err := f.s.Execute(ctx, "g", r.ID)
 		if err != nil || a.State != outcome {

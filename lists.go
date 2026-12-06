@@ -15,26 +15,29 @@ import (
 )
 
 type Report struct {
-	ID          string     `json:"id"`
-	Reporter    string     `json:"reporter"`
-	Target      string     `json:"target,omitempty"`
-	Message     string     `json:"message"`
-	Reason      string     `json:"reason"`
-	State       string     `json:"state"`
-	Analysis    string     `json:"analysis,omitempty"`
-	Suggestions []string   `json:"suggestions,omitempty"`
-	Feedback    string     `json:"feedback,omitempty"`
-	ResolvedBy  *Actor     `json:"resolved_by,omitempty"`
-	Created     *time.Time `json:"created,omitempty"`
-	Updated     *time.Time `json:"updated,omitempty"`
+	ID                   string     `json:"id"`
+	Reporter             string     `json:"reporter"`
+	Target               string     `json:"target,omitempty"`
+	ReporterDisplayLabel string     `json:"reporter_display_label,omitempty"`
+	TargetDisplayLabel   string     `json:"target_display_label,omitempty"`
+	Message              string     `json:"message"`
+	Reason               string     `json:"reason"`
+	State                string     `json:"state"`
+	Analysis             string     `json:"analysis,omitempty"`
+	Suggestions          []string   `json:"suggestions,omitempty"`
+	Feedback             string     `json:"feedback,omitempty"`
+	ResolvedBy           *Actor     `json:"resolved_by,omitempty"`
+	Created              *time.Time `json:"created,omitempty"`
+	Updated              *time.Time `json:"updated,omitempty"`
 }
 type Hit struct {
-	ID      string     `json:"id"`
-	Owner   string     `json:"owner"`
-	Message string     `json:"message"`
-	Rules   []string   `json:"rules"`
-	State   string     `json:"state"`
-	Created *time.Time `json:"created,omitempty"`
+	ID           string     `json:"id"`
+	Owner        string     `json:"owner"`
+	DisplayLabel string     `json:"display_label,omitempty"`
+	Message      string     `json:"message"`
+	Rules        []string   `json:"rules"`
+	State        string     `json:"state"`
+	Created      *time.Time `json:"created,omitempty"`
 }
 type Subscription struct {
 	ID       string `json:"id"`
@@ -47,11 +50,11 @@ type Warnings struct {
 	Count int64  `json:"count"`
 }
 type Watch struct {
-	ID      string     `json:"id"`
-	Enabled bool       `json:"enabled"`
-	Reason  string     `json:"reason"`
-	Created *time.Time `json:"created,omitempty"`
-	Updated *time.Time `json:"updated,omitempty"`
+	ID           string     `json:"id"`
+	DisplayLabel string     `json:"display_label,omitempty"`
+	Enabled      bool       `json:"enabled"`
+	Created      *time.Time `json:"created,omitempty"`
+	Updated      *time.Time `json:"updated,omitempty"`
 }
 type Delivery struct {
 	ID       string `json:"id"`
@@ -198,18 +201,20 @@ func listRecords[T any](s *Service, ctx context.Context, p account.Principal, g,
 	} else if slices.Contains([]string{"actions", "reports", "hits", "messages"}, collection) && strings.HasPrefix(q.Cursor, "/d1/") {
 		return out, ErrInvalid
 	}
+	var c GroupConfig
+	capability := "groups.read"
+	if collection == "messages" {
+		capability = "groups.messages.read"
+	} else if collection == "audit" {
+		capability = "groups.configure"
+	}
 	e := s.runRead(ctx, func(tx ReadTx) error {
-		var c GroupConfig
-		if e := tx.Get("config", g, &c); e != nil {
+		if collection == "audit" && g == "*" {
+			c = archiveSettingsScope()
+		} else if e := tx.Get("config", g, &c); e != nil {
 			return e
 		}
-		cap := "groups.read"
-		if collection == "messages" {
-			cap = "groups.messages.read"
-		} else if collection == "audit" {
-			cap = "groups.configure"
-		}
-		if e := s.auth(ctx, p, cap, c); e != nil {
+		if e := s.auth(ctx, p, capability, c); e != nil {
 			return e
 		}
 		rows, e := tx.QueryList(bucket(g, collection), q)
@@ -254,6 +259,15 @@ func listRecords[T any](s *Service, ctx context.Context, p account.Principal, g,
 	if e != nil {
 		return Page[T]{Items: []T{}}, e
 	}
+	loaded, err := fillAccountLabels(ctx, s.Labels, out.Items)
+	if err != nil {
+		return Page[T]{Items: []T{}}, err
+	}
+	if loaded {
+		if err := s.auth(ctx, p, capability, c); err != nil {
+			return Page[T]{Items: []T{}}, err
+		}
+	}
 	return out, nil
 }
 
@@ -284,6 +298,31 @@ func (s *Service) QueryActions(ctx context.Context, p account.Principal, g strin
 
 func (s *Service) Actions(ctx context.Context, p account.Principal, g, cursor string, limit int) (Page[Action], error) {
 	return s.QueryActions(ctx, p, g, ActionQuery{Cursor: cursor, Limit: limit})
+}
+
+func (s *Service) ReadAction(ctx context.Context, p account.Principal, group, id string) (Action, error) {
+	if !p.Valid() {
+		return Action{}, ErrUnauthenticated
+	}
+	if !valid(group, 128) || !valid(id, 128) {
+		return Action{}, ErrInvalid
+	}
+	var out Action
+	err := s.runRead(ctx, func(tx ReadTx) error {
+		var c GroupConfig
+		if err := tx.Get("config", group, &c); err != nil {
+			return err
+		}
+		if err := s.auth(ctx, p, "groups.read", c); err != nil {
+			return err
+		}
+		return tx.Get(bucket(group, "actions"), id, &out)
+	})
+	if err != nil {
+		return Action{}, err
+	}
+	out.ID = id
+	return out, nil
 }
 
 func (s *Service) QueryReports(ctx context.Context, p account.Principal, g string, q ReportQuery) (Page[Report], error) {
@@ -350,15 +389,35 @@ func (s *Service) Audits(ctx context.Context, p account.Principal, g, cursor str
 }
 
 func (s *Service) Groups(ctx context.Context, p account.Principal, cursor string, limit int) (Page[GroupSummary], error) {
+	return s.SearchGroups(ctx, p, cursor, limit, "")
+}
+
+func (s *Service) SearchGroups(ctx context.Context, p account.Principal, cursor string, limit int, query string) (Page[GroupSummary], error) {
 	out := Page[GroupSummary]{Items: []GroupSummary{}}
 	if !p.Valid() {
 		return out, ErrUnauthenticated
 	}
-	if limit < 1 || limit > 100 || !validCursor(cursor, 4096) {
+	if limit < 1 || limit > 100 || !validCursor(cursor, 4096) || !validCursor(query, 180) {
 		return out, ErrInvalid
 	}
+	list := ListQuery{Cursor: cursor, Limit: limit, GroupSearch: strings.TrimSpace(query)}
+	if s.SearchScope != nil {
+		var err error
+		list.GroupScopes, err = s.SearchScope.ReadableGroupScopes(ctx, p)
+		if err != nil {
+			return out, err
+		}
+		if len(list.GroupScopes) == 0 {
+			if list.GroupSearch != "" {
+				return out, ErrForbidden
+			}
+			return out, nil
+		}
+	} else if list.GroupSearch != "" {
+		return out, ErrUnavailable
+	}
 	e := s.runRead(ctx, func(tx ReadTx) error {
-		rows, e := tx.List("config", cursor, limit)
+		rows, e := tx.QueryList("config", list)
 		if e != nil {
 			return e
 		}
@@ -370,7 +429,7 @@ func (s *Service) Groups(ctx context.Context, p account.Principal, cursor string
 				return e
 			}
 			if e = s.auth(ctx, p, "groups.read", c); e != nil {
-				if errors.Is(e, ErrForbidden) {
+				if len(list.GroupScopes) == 0 && errors.Is(e, ErrForbidden) {
 					continue
 				}
 				return e

@@ -123,11 +123,11 @@ func TestCollectionFiltersDescendingCursorsAndReportContext(t *testing.T) {
 	// Hits, Blacklist and Watch persist created/updated timestamps (preserving created on update).
 	f.now = t0.Add(60 * time.Second)
 	command(t, f, manager, "hit-1", g.Command{Kind: "rule", Target: user.Key(), Message: "msg-2", Text: "spam"})
-	command(t, f, manager, "blk-1", g.Command{Kind: "blacklist", Target: outsider.Key(), Text: "first"})
-	command(t, f, manager, "watch-1", g.Command{Kind: "watch", Target: outsider.Key(), Enabled: true, Text: "watch-first"})
+	command(t, f, manager, "blk-1", g.Command{Kind: "blacklist", Target: outsider.Key()})
+	command(t, f, manager, "watch-1", g.Command{Kind: "watch", Target: outsider.Key(), Enabled: true})
 	f.now = t0.Add(70 * time.Second)
-	command(t, f, manager, "blk-2", g.Command{Kind: "blacklist", Target: outsider.Key(), Text: "updated"})
-	command(t, f, manager, "watch-2", g.Command{Kind: "watch", Target: outsider.Key(), Enabled: false, Text: "watch-off"})
+	command(t, f, manager, "blk-2", g.Command{Kind: "blacklist", Target: outsider.Key()})
+	command(t, f, manager, "watch-2", g.Command{Kind: "watch", Target: outsider.Key(), Enabled: false})
 
 	hitsPage, e := f.s.QueryHits(ctx, manager, "g", g.HitQuery{Limit: 10, Order: "desc"})
 	if e != nil || len(hitsPage.Items) != 1 || hitsPage.Items[0].Created == nil || !hitsPage.Items[0].Created.Equal(t0.Add(60*time.Second)) {
@@ -148,7 +148,7 @@ func TestCollectionFiltersDescendingCursorsAndReportContext(t *testing.T) {
 		if i == 2 {
 			f.now = t0.Add(90 * time.Second) // Two actions at +80s, two actions at +90s.
 		}
-		command(t, f, manager, fmt.Sprintf("act-warn-%d", i), g.Command{Kind: "warn", Target: user.Key(), Text: "warn"})
+		command(t, f, manager, fmt.Sprintf("act-warn-%d", i), g.Command{Kind: "warn", Target: user.Key()})
 	}
 	command(t, f, manager, "act-kick", g.Command{Kind: "kick", Target: user.Key()})
 

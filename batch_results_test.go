@@ -22,7 +22,7 @@ func putBatchMember(t *testing.T, f *fixture, target, state string, joined bool)
 
 func TestBatchSkipsIneligibleMembersAndReplaysResults(t *testing.T) {
 	for _, cmd := range []map[string]any{
-		{"kind": "warn", "text": "reason"}, {"kind": "mute", "seconds": 60}, {"kind": "unmute"}, {"kind": "kick"},
+		{"kind": "warn"}, {"kind": "mute", "seconds": 60}, {"kind": "unmute"}, {"kind": "kick"},
 	} {
 		t.Run(cmd["kind"].(string), func(t *testing.T) {
 			f := setup(t)

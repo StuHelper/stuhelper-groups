@@ -33,7 +33,7 @@ func TestUnexemptLifecycleAndExtendAntiShrinkProtection(t *testing.T) {
 
 	// Eligible TA transitions immediately to restored upon unexempt.
 	f.facts.set(true)
-	res := command(t, f, manager, "unexempt-ta", g.Command{Kind: "unexempt", Target: ta.Key(), Text: "term_ended"})
+	res := command(t, f, manager, "unexempt-ta", g.Command{Kind: "unexempt", Target: ta.Key()})
 	if res.State != "restored" || res.Action != "unexempt" {
 		t.Fatalf("expected restored after unexempt, got %+v", res)
 	}
@@ -45,7 +45,7 @@ func TestUnexemptLifecycleAndExtendAntiShrinkProtection(t *testing.T) {
 	// Ineligible joined guest enters a fresh grace period and receives reminder.
 	f.facts.set(false)
 	beforeAudit := count(t, f, "g/audit")
-	res = command(t, f, manager, "unexempt-guest", g.Command{Kind: "unexempt", Target: guest.Key(), Text: "exchange_ended"})
+	res = command(t, f, manager, "unexempt-guest", g.Command{Kind: "unexempt", Target: guest.Key()})
 	if res.State != "grace" {
 		t.Fatalf("expected grace after unexempt, got %+v", res)
 	}
@@ -63,7 +63,7 @@ func TestUnexemptLifecycleAndExtendAntiShrinkProtection(t *testing.T) {
 	if _, e := configureCurrent(t, f, manager, "pause-bot", c); e != nil {
 		t.Fatal(e)
 	}
-	res = command(t, f, manager, "unexempt-applicant", g.Command{Kind: "unexempt", Target: applicant.Key(), Text: "recheck_applicant"})
+	res = command(t, f, manager, "unexempt-applicant", g.Command{Kind: "unexempt", Target: applicant.Key()})
 	if res.State != "awaiting_verification" {
 		t.Fatalf("expected awaiting_verification for unjoined before-mode applicant, got %+v", res)
 	}
@@ -79,7 +79,7 @@ func TestUnexemptLifecycleAndExtendAntiShrinkProtection(t *testing.T) {
 	}); e != nil {
 		t.Fatal(e)
 	}
-	command(t, f, manager, "extend-plus-1d", g.Command{Kind: "extend", Target: guest.Key(), Text: "extra_day", Seconds: 86400})
+	command(t, f, manager, "extend-plus-1d", g.Command{Kind: "extend", Target: guest.Key(), Seconds: 86400})
 	m, _ = f.s.Progress(ctx, guest, "g")
 	wantEightDays := sevenDays.Add(24 * time.Hour)
 	if !m.Deadline.Equal(wantEightDays) || !m.Extended || m.State != "extended" {
@@ -88,15 +88,15 @@ func TestUnexemptLifecycleAndExtendAntiShrinkProtection(t *testing.T) {
 
 	// Once deadline is in the past, extend adds seconds to s.now().
 	f.now = wantEightDays.Add(2 * time.Hour)
-	command(t, f, manager, "extend-from-now", g.Command{Kind: "extend", Target: guest.Key(), Text: "second_chance", Seconds: 1800})
+	command(t, f, manager, "extend-from-now", g.Command{Kind: "extend", Target: guest.Key(), Seconds: 1800})
 	m, _ = f.s.Progress(ctx, guest, "g")
 	if !m.Deadline.Equal(f.now.Add(1800 * time.Second)) {
 		t.Fatalf("expired deadline did not extend from now: got %v, want %v", m.Deadline, f.now.Add(1800*time.Second))
 	}
 
 	// Authorization, discriminator and removed-member checks.
-	problem(t, api(t, f, outsider, "POST", "/api/v1/groups/g/commands", "forbid-unexempt", map[string]any{"kind": "unexempt", "target": ta.Key(), "text": "no"}), 403, "groups_forbidden")
-	problem(t, api(t, f, manager, "POST", "/api/v1/groups/g/commands", "missing-reason", map[string]any{"kind": "unexempt", "target": ta.Key()}), 422, "groups_unprocessable")
+	problem(t, api(t, f, outsider, "POST", "/api/v1/groups/g/commands", "forbid-unexempt", map[string]any{"kind": "unexempt", "target": ta.Key()}), 403, "groups_forbidden")
+	problem(t, api(t, f, manager, "POST", "/api/v1/groups/g/commands", "obsolete-reason", map[string]any{"kind": "unexempt", "target": ta.Key(), "text": "old"}), 422, "groups_unprocessable")
 }
 
 func TestBatchDryRunPreviewAccuracyAuthorizationAndLongIdempotencyKey(t *testing.T) {
@@ -165,7 +165,7 @@ func TestBatchDryRunPreviewAccuracyAuthorizationAndLongIdempotencyKey(t *testing
 	extendPreview, e := f.s.Batch(ctx, manager, "g", longKey, g.Bulk{
 		Targets: []string{joinedGrace.Key(), missingTarget.Key()},
 		Preview: true,
-		Command: g.Command{Kind: "extend", Text: "delay", Seconds: 3600},
+		Command: g.Command{Kind: "extend", Seconds: 3600},
 	})
 	if e != nil {
 		t.Fatal(e)
@@ -180,7 +180,7 @@ func TestBatchDryRunPreviewAccuracyAuthorizationAndLongIdempotencyKey(t *testing
 	unexemptPreview, e := f.s.Batch(ctx, manager, "g", longKey, g.Bulk{
 		Targets: []string{exemptMember.Key(), joinedGrace.Key()},
 		Preview: true,
-		Command: g.Command{Kind: "unexempt", Text: "audit_cleanup"},
+		Command: g.Command{Kind: "unexempt"},
 	})
 	if e != nil {
 		t.Fatal(e)
@@ -208,7 +208,7 @@ func TestBatchDryRunPreviewAccuracyAuthorizationAndLongIdempotencyKey(t *testing
 	execRes := api(t, f, manager, "POST", "/api/v1/groups/g/batch", longKey, map[string]any{
 		"targets": []string{exemptMember.Key()},
 		"preview": false,
-		"command": map[string]any{"kind": "unexempt", "text": "rotate_ta"},
+		"command": map[string]any{"kind": "unexempt"},
 	})
 	if execRes.Code != 200 {
 		t.Fatalf("batch unexempt failed: %d %s", execRes.Code, execRes.Body.String())
@@ -235,7 +235,7 @@ func TestUnexemptPendingApplicantAndExistingExtension(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	cmd := g.Command{Kind: "unexempt", Text: "ended", Target: outsider.Key()}
+	cmd := g.Command{Kind: "unexempt", Target: outsider.Key()}
 	before := count(t, f, "g/audit")
 	if out := command(t, f, manager, "noop", cmd); out.State != "noop" || count(t, f, "g/audit") != before {
 		t.Fatal(out)
