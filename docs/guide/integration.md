@@ -1,7 +1,7 @@
 ---
 type: guide
 status: Accepted
-updated: 2026-12-05
+updated: 2026-12-09
 ---
 
 # Groups 装配指南
@@ -136,7 +136,7 @@ backend 在每次接收事件与执行动作前重新解析，并检查当前群
 | ErrConflict | 当前公开事实无法得到一致结果 | 存在歧义绑定，不能唯一解析 |
 | ErrUnavailable | 依赖故障、未知错误或响应不符合约定 | 依赖故障或无法确认当前绑定状态 |
 
-没有有效学生资格映射为 Facts.StudentKnown=true、Student=false；阶段未知由 GroupFacts 返回 StageKnown=false，均不冒充依赖故障。字段级披露被拒绝通过 Allowed=false 表达；整个资格请求越权返回 ErrForbidden。
+没有有效校园资格映射为 Facts.StudentKnown=true、Student=false；阶段未知由 GroupFacts 返回 StageKnown=false，均不冒充依赖故障。字段级披露被拒绝通过 Allowed=false 表达；整个资格请求越权返回 ErrForbidden。
 
 ### backend 桥接映射
 
@@ -373,7 +373,7 @@ eligibility 为 eligible、ineligible 或 unknown，只说明当前准入条件�
 | password | 本人尚未通过当前口令要求，submit_password；管理员尚未设置口令时为 contact_group_admin |
 | restricted | 存在有效准入限制，contact_group_admin，不返回管理原因 |
 
-unknown_conditions 包括 bot_channel、student_eligibility 和 student_stage，next_actions 提示 refresh。学籍阶段只在已有有效学生资格时参与判断；已确认没有学生资格时直接引导认证，不要求用户重复认证已有有效资格。
+unknown_conditions 包括 bot_channel、student_eligibility 和 student_stage，next_actions 提示 refresh。学籍阶段只在已有有效校园资格时参与判断；已确认没有学生资格时直接引导认证，不要求用户重复认证已有有效资格。
 
 requires_password 表示群采用口令模式，即使本人已经通过口令也保持 true；是否仍需提交由 missing_conditions 中的 password 表示。通过口令不会自动授予学生资格。
 
