@@ -2,14 +2,14 @@
 
 更新日期：2026-12-09。
 
-遵循 [StuHelper 根仓工程约定](https://github.com/StuHelper/stuhelper/blob/develop/AGENTS.md)。本模块维护 QQ 群配置、成员、管理动作、消息、举报、订阅、审计与投递记录，独占 `groups` PostgreSQL 18 schema。
+遵循 [StuHelper 根仓工程约定](https://github.com/StuHelper/stuhelper/blob/develop/AGENTS.md)。本模块维护校园 QQ 群配置、成员记录、管理动作、消息归档、举报、订阅、审计与投递状态，独占 `groups` PostgreSQL 18 schema。
 
-## 专属边界与约束
+## 职责与技术约束
 
-- 代码按 `httpapi/ → 模块根包 Service → postgres/` 单向分层；数据层使用 `pgx/v5` + `sqlc` 与标准迁移工具；资格、群名片披露许可与机器人绑定由宿主通过公开端口注入。
-- 机器人外部动作使用持久任务与执行回执，调用超时后先查询实际结果，严禁盲目重发；撤回内容查看严格遵守动态配置的留存期限，禁止记录消息正文日志或新增业务查看审计。
-- 管理操作实时校验当前学校、群与操作能力；配额、冷却与留存窗口全部纳入动态配置中心。
-- 改接口先改 `contracts/` 下 OpenAPI，执行 `make generate` 生成服务端代码并同步 `@stuhelper/sdk`。
+- 代码按 `httpapi/ → 根包 Service → postgres/` 单向调用；数据层使用 `pgx/v5` + `sqlc` 与统一迁移工具；校园资格、群名片公开许可和机器人绑定通过宿主注入的公开接口查询。
+- 机器人外部调用使用持久化任务与执行回执，请求超时后先查询实际执行结果，禁止盲目重发；查看撤回消息须校验后台配置的保留窗口，不把消息正文打进运行日志，也不额外记录普通查看审计。
+- 管理操作每次实时校验学校、群与管理员权限；各类配额、冷却时间和保留窗口统一在后台配置中心维护。
+- 修改接口时先改 `contracts/` 下的 OpenAPI 文件，执行 `make generate` 生成服务端代码并同步更新 `@stuhelper/sdk`。
 
 ## 本地验证
 
