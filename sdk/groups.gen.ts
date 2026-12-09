@@ -549,6 +549,8 @@ export interface components {
             created?: string;
             /** @description Opaque media references. Backend proxy enforces current group access and the same expiry. */
             attachments: string[];
+            /** Format: date-time */
+            recalled_at?: string;
         };
         Report: {
             reporter: string;
@@ -642,7 +644,10 @@ export interface components {
             require_qq_connect: boolean;
             accept_alumni: boolean;
             accept_temporary: boolean;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Effective grace period in seconds. When the unified platform policy center is enabled, groups.grace_period_days at the school scope is authoritative and returned on read.
+             */
             grace_seconds: number;
             /** Format: int64 */
             reminder_seconds: number;
@@ -704,7 +709,10 @@ export interface components {
             require_qq_connect: boolean;
             accept_alumni: boolean;
             accept_temporary: boolean;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Effective grace period in seconds. When the unified platform policy center is enabled, groups.grace_period_days at the school scope is authoritative and returned on read.
+             */
             grace_seconds: number;
             /** Format: int64 */
             reminder_seconds: number;
@@ -2866,7 +2874,10 @@ export interface operations {
                 cursor?: string;
                 limit?: number;
             };
-            header?: never;
+            header?: {
+                /** @description Strong ETag from a previous response for conditional 304 revalidation after live authorization. */
+                "If-None-Match"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2875,11 +2886,30 @@ export interface operations {
             /** @description Discoverable public group cards within the caller's campus eligibility or public visibility policy. */
             200: {
                 headers: {
+                    /** @description Private conditional revalidation directive. */
+                    "Cache-Control"?: string;
+                    /** @description Strong validator bound to response content and caller scope. */
+                    ETag?: string;
+                    /** @description Request headers that influence representation or authorization scope. */
+                    Vary?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["DirectoryGroupPage"];
                 };
+            };
+            /** @description Not Modified after live authentication and authorization. */
+            304: {
+                headers: {
+                    /** @description Private conditional revalidation directive. */
+                    "Cache-Control"?: string;
+                    /** @description Strong validator bound to response content and caller scope. */
+                    ETag?: string;
+                    /** @description Request headers that influence representation or authorization scope. */
+                    Vary?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description groups_invalid_request: Invalid school, category or pagination query parameters. */
             400: {

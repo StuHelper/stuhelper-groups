@@ -16,6 +16,7 @@ import (
 
 	"github.com/StuHelper/stuhelper-platform/account"
 	"github.com/StuHelper/stuhelper-platform/admin"
+	"github.com/StuHelper/stuhelper-platform/policy"
 	"github.com/google/uuid"
 )
 
@@ -153,7 +154,7 @@ func validateConfig(c GroupConfig) error {
 	if !slices.Contains([]string{"", "school", "department", "grade", "course", "club"}, c.Category) || !utf8.ValidString(c.Description) || utf8.RuneCountInString(c.Description) > 512 || strings.ContainsFunc(c.Description, func(r rune) bool { return unicode.IsControl(r) && r != '\n' }) || !utf8.ValidString(c.PasswordHint) || utf8.RuneCountInString(c.PasswordHint) > 256 || strings.ContainsFunc(c.PasswordHint, unicode.IsControl) {
 		return ErrInvalid
 	}
-	if c.School == "*" || !valid(c.School, 128) {
+	if !policy.ValidSchool(c.School) {
 		return NewErrorDetail(ErrInvalid, "invalid_field", "school", 0)
 	}
 	if strings.TrimSpace(c.Name) == "" || !validText(c.Name, 128) || strings.ContainsFunc(c.Name, unicode.IsControl) {
@@ -377,6 +378,8 @@ func (s *Service) executeAnalyze(ctx context.Context, p account.Principal, g, ke
 	out := Result{State: "completed"}
 	var replayed bool
 	var payload []byte
+	var analyzeGroup GroupConfig
+	var analyzeMsg Message
 	preErr := s.runRead(ctx, func(tx ReadTx) error {
 		var c GroupConfig
 		if e := tx.Get("config", g, &c); e != nil {
@@ -385,13 +388,8 @@ func (s *Service) executeAnalyze(ctx context.Context, p account.Principal, g, ke
 		if e := s.auth(ctx, p, "groups.read", c); e != nil {
 			return e
 		}
-		ok, e := s.replay(tx, p.Key(), "command", g, key, input, &out)
-		if e != nil || ok {
-			replayed = ok
+		if e := s.auth(ctx, p, "groups.messages.read", c); e != nil {
 			return e
-		}
-		if s.AI == nil {
-			return ErrUnavailable
 		}
 		var r map[string]any
 		if e := tx.Get(bucket(c.ID, "reports"), cmd.Target, &r); e != nil {
@@ -405,8 +403,15 @@ func (s *Service) executeAnalyze(ctx context.Context, p account.Principal, g, ke
 		if !s.now().Before(message.Expires) || c.RetentionSeconds == 0 {
 			return ErrNotFound
 		}
-		if e := s.auth(ctx, p, "groups.messages.read", c); e != nil {
+		analyzeGroup = c
+		analyzeMsg = message
+		ok, e := s.replay(tx, p.Key(), "command", g, key, input, &out)
+		if e != nil || ok {
+			replayed = ok
 			return e
+		}
+		if s.AI == nil {
+			return ErrUnavailable
 		}
 		if r["state"] == "pending_execution" || r["state"] == "resolved" {
 			return ErrConflict
@@ -419,8 +424,20 @@ func (s *Service) executeAnalyze(ctx context.Context, p account.Principal, g, ke
 		}{reason, message.Body})
 		return marshalErr
 	})
-	if preErr != nil || replayed {
+	if preErr != nil {
 		return out, preErr
+	}
+	if analyzeMsg.Recalled {
+		recalledTTL, hasTTL, re := s.recalledMessageViewTTL(ctx, analyzeGroup.School)
+		if re != nil {
+			return out, re
+		}
+		if !s.messageVisibleAt(analyzeGroup, analyzeMsg, s.now(), recalledTTL, hasTTL) {
+			return out, ErrNotFound
+		}
+	}
+	if replayed {
+		return out, nil
 	}
 
 	// Invoke external AI outside any database transaction or advisory lock with a bounded 5s timeout.
@@ -431,7 +448,7 @@ func (s *Service) executeAnalyze(ctx context.Context, p account.Principal, g, ke
 		return out, ErrUnavailable
 	}
 
-	e := s.runScoped(ctx, []string{"group:" + g, "receipt:" + p.Key() + ":" + key}, func(tx Tx) error {
+	e := s.runPrepared(ctx, []string{"group:" + g, "receipt:" + p.Key() + ":" + key}, func(tx *preparedTx) error {
 		var c GroupConfig
 		if e := tx.Get("config", g, &c); e != nil {
 			return e
@@ -439,27 +456,27 @@ func (s *Service) executeAnalyze(ctx context.Context, p account.Principal, g, ke
 		if e := s.auth(ctx, p, "groups.read", c); e != nil {
 			return e
 		}
-		ok, e := s.replay(tx, p.Key(), "command", g, key, input, &out)
-		if e != nil || ok {
+		if e := s.auth(ctx, p, "groups.messages.read", c); e != nil {
 			return e
 		}
 		var r map[string]any
 		if e := tx.Get(bucket(c.ID, "reports"), cmd.Target, &r); e != nil {
 			return e
 		}
-		if state, _ := r["state"].(string); state == "resolved" || state == "pending_execution" {
-			return ErrConflict
-		}
 		messageID, _ := r["message"].(string)
 		var message Message
 		if e := tx.Get(bucket(c.ID, "messages"), messageID, &message); e != nil {
 			return e
 		}
-		if !s.now().Before(message.Expires) || c.RetentionSeconds == 0 {
-			return ErrNotFound
-		}
-		if e := s.auth(ctx, p, "groups.messages.read", c); e != nil {
+		if e := s.checkMessageReadableTx(ctx, tx, c, message); e != nil {
 			return e
+		}
+		ok, e := s.replay(tx, p.Key(), "command", g, key, input, &out)
+		if e != nil || ok {
+			return e
+		}
+		if state, _ := r["state"].(string); state == "resolved" || state == "pending_execution" {
+			return ErrConflict
 		}
 		r["updated"] = s.now()
 		r["analysis"] = text
@@ -543,8 +560,12 @@ func (s *Service) command(ctx context.Context, tx Tx, p account.Principal, c Gro
 				case !m.Joined && c.Mode == "before":
 					m.State = "awaiting_verification"
 				default:
+					graceSeconds, ge := s.effectiveGraceSecondsTx(ctx, tx, c)
+					if ge != nil {
+						return out, ge
+					}
 					m.State = "grace"
-					m.Deadline = s.now().Add(time.Duration(c.GraceSeconds) * time.Second)
+					m.Deadline = s.now().Add(time.Duration(graceSeconds) * time.Second)
 				}
 				if e := tx.Put(bucket(c.ID, "members"), cmd.Target, m); e != nil {
 					return out, e
@@ -675,7 +696,11 @@ func (s *Service) command(ctx context.Context, tx Tx, p account.Principal, c Gro
 			if e := tx.Get(bucket(c.ID, "messages"), cmd.Message, &message); e != nil {
 				return out, e
 			}
-			if c.RetentionSeconds == 0 || !s.now().Before(message.Expires) {
+			if cmd.Kind == "forward" {
+				if e := s.checkMessageReadableTx(ctx, tx, c, message); e != nil {
+					return out, e
+				}
+			} else if c.RetentionSeconds == 0 || !s.now().Before(message.Expires) {
 				return out, ErrNotFound
 			}
 		}
@@ -807,9 +832,13 @@ func (s *Service) admission(ctx context.Context, tx Tx, p account.Principal, c G
 		m.Deadline = time.Time{}
 		m.Reminder = time.Time{}
 	case assessment.state == ineligible:
+		graceSeconds, ge := s.effectiveGraceSecondsTx(ctx, tx, c)
+		if ge != nil {
+			return out, ge
+		}
 		if m.Deadline.IsZero() {
 			m.State = "grace"
-			m.Deadline = s.now().Add(time.Duration(c.GraceSeconds) * time.Second)
+			m.Deadline = s.now().Add(time.Duration(graceSeconds) * time.Second)
 		}
 		if m.State == "removal_pending" {
 			pending, err := tx.PendingAdmissionKick(c.ID, owner)
@@ -834,7 +863,7 @@ func (s *Service) admission(ctx context.Context, tx Tx, p account.Principal, c G
 			m.Reminder = s.now()
 		}
 		if history.MutePending && c.Mode == "muted" && m.State != "removal_pending" {
-			if _, e := s.queue(ctx, tx, p, c, Command{Kind: "mute", Target: owner, Seconds: c.GraceSeconds, Text: "admission"}, "admission"); e != nil {
+			if _, e := s.queue(ctx, tx, p, c, Command{Kind: "mute", Target: owner, Seconds: graceSeconds, Text: "admission"}, "admission"); e != nil {
 				return out, e
 			}
 			history.Muted = true

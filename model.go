@@ -10,6 +10,7 @@ import (
 
 	"github.com/StuHelper/stuhelper-platform/account"
 	"github.com/StuHelper/stuhelper-platform/admin"
+	"github.com/StuHelper/stuhelper-platform/policy"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -294,6 +295,7 @@ type Service struct {
 	AI               Analyzer
 	Now              func() time.Time
 	Random           func(int64) (int64, error)
+	Policies         *policy.Store
 }
 type Page[T any] struct {
 	Items      []T    `json:"items"`

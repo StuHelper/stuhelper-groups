@@ -4,6 +4,8 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -17,6 +19,7 @@ import (
 	g "github.com/StuHelper/stuhelper-groups"
 	"github.com/StuHelper/stuhelper-platform/account"
 	"github.com/StuHelper/stuhelper-platform/admin"
+	"github.com/StuHelper/stuhelper-platform/transport"
 	"github.com/getkin/kin-openapi/openapi3"
 )
 
@@ -100,7 +103,21 @@ func Handler(s *g.Service, identity Identity) http.Handler {
 			return
 		}
 		v, e := s.Directory(r.Context(), p, g.DirectoryQuery{School: q.Get("school"), Category: q.Get("category"), Cursor: cursor, Limit: limit})
-		write(w, v, e)
+		if e != nil {
+			write(w, nil, e)
+			return
+		}
+		encoded, err := json.Marshal(v)
+		if err != nil {
+			write(w, nil, g.ErrUnavailable)
+			return
+		}
+		sum := sha256.Sum256(encoded)
+		transport.RespondConditionalJSON(w, r, transport.ConditionalOptions{
+			ScopeVary:    r.URL.Path + "\x00" + p.Key() + "\x00" + r.URL.RawQuery,
+			ETagRevision: hex.EncodeToString(sum[:]),
+			ComputeBody:  func() (any, error) { return json.RawMessage(encoded), nil },
+		})
 	}))
 	mux.HandleFunc("GET /api/v1/groups/{group}", wrap(func(w http.ResponseWriter, r *http.Request, p account.Principal) {
 		v, e := s.Configuration(r.Context(), p, r.PathValue("group"))
@@ -231,7 +248,32 @@ func Handler(s *g.Service, identity Identity) http.Handler {
 	handleGroupPage(mux, wrap, "GET /api/v1/groups/{group}/watch", s.Watch)
 	handleGroupPage(mux, wrap, "GET /api/v1/groups/{group}/deliveries", s.Deliveries)
 	handleGroupPage(mux, wrap, "GET /api/v1/groups/{group}/audit", s.Audits)
-	return mux
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mux.ServeHTTP(&errorNoStoreWriter{ResponseWriter: w}, r)
+	})
+}
+
+type errorNoStoreWriter struct {
+	http.ResponseWriter
+	wroteHeader bool
+}
+
+func (w *errorNoStoreWriter) WriteHeader(status int) {
+	if !w.wroteHeader {
+		w.wroteHeader = true
+		if status >= 400 {
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Del("ETag")
+		}
+	}
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *errorNoStoreWriter) Write(p []byte) (int, error) {
+	if !w.wroteHeader {
+		w.WriteHeader(http.StatusOK)
+	}
+	return w.ResponseWriter.Write(p)
 }
 
 // ArchiveSettingsWorkerHandler serves the worker policy and acknowledgment route.

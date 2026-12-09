@@ -208,6 +208,7 @@ func listRecords[T any](s *Service, ctx context.Context, p account.Principal, g,
 	} else if collection == "audit" {
 		capability = "groups.configure"
 	}
+	var reportSources map[string]Message
 	e := s.runRead(ctx, func(tx ReadTx) error {
 		if collection == "audit" && g == "*" {
 			c = archiveSettingsScope()
@@ -236,8 +237,27 @@ func listRecords[T any](s *Service, ctx context.Context, p account.Principal, g,
 			}
 			switch v := any(&item).(type) {
 			case *Message:
+				if (v.Created == nil || v.Created.IsZero()) && !r.CreatedAt.IsZero() {
+					created := r.CreatedAt.UTC()
+					v.Created = &created
+				}
 				if c.RetentionSeconds == 0 || !s.now().Before(v.Expires) {
 					continue
+				}
+			case *Report:
+				if (v.Analysis != "" || len(v.Suggestions) > 0) && v.Message != "" {
+					var src Message
+					if err := tx.Get(bucket(g, "messages"), v.Message, &src); err == nil {
+						if reportSources == nil {
+							reportSources = make(map[string]Message)
+						}
+						reportSources[v.Message] = src
+					} else if errors.Is(err, ErrNotFound) {
+						v.Analysis = ""
+						v.Suggestions = nil
+					} else {
+						return err
+					}
 				}
 			case *Delivery:
 				if v.Action != "" {
@@ -258,6 +278,65 @@ func listRecords[T any](s *Service, ctx context.Context, p account.Principal, g,
 	})
 	if e != nil {
 		return Page[T]{Items: []T{}}, e
+	}
+	if collection == "messages" && len(out.Items) > 0 {
+		hasRecalled := false
+		for i := range out.Items {
+			if msg, ok := any(&out.Items[i]).(*Message); ok && msg.Recalled {
+				hasRecalled = true
+				break
+			}
+		}
+		if hasRecalled {
+			recalledTTL, hasTTL, re := s.recalledMessageViewTTL(ctx, c.School)
+			if re != nil {
+				return Page[T]{Items: []T{}}, re
+			}
+			if hasTTL {
+				now := s.now()
+				filtered := out.Items[:0]
+				for i := range out.Items {
+					if msg, ok := any(&out.Items[i]).(*Message); ok {
+						if !s.messageVisibleAt(c, *msg, now, recalledTTL, true) {
+							continue
+						}
+					}
+					filtered = append(filtered, out.Items[i])
+				}
+				out.Items = filtered
+			}
+		}
+	}
+	if collection == "reports" && len(reportSources) > 0 {
+		canReadMessages := s.auth(ctx, p, "groups.messages.read", c) == nil
+		var recalledTTL time.Duration
+		var hasRecalledTTL bool
+		needTTL := false
+		if canReadMessages {
+			for _, src := range reportSources {
+				if src.Recalled {
+					needTTL = true
+					break
+				}
+			}
+		}
+		if needTTL {
+			var re error
+			recalledTTL, hasRecalledTTL, re = s.recalledMessageViewTTL(ctx, c.School)
+			if re != nil {
+				return Page[T]{Items: []T{}}, re
+			}
+		}
+		now := s.now()
+		for i := range out.Items {
+			if rep, ok := any(&out.Items[i]).(*Report); ok && (rep.Analysis != "" || len(rep.Suggestions) > 0) && rep.Message != "" {
+				src, found := reportSources[rep.Message]
+				if !canReadMessages || !found || !s.messageVisibleAt(c, src, now, recalledTTL, hasRecalledTTL) {
+					rep.Analysis = ""
+					rep.Suggestions = nil
+				}
+			}
+		}
 	}
 	loaded, err := fillAccountLabels(ctx, s.Labels, out.Items)
 	if err != nil {
