@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/StuHelper/stuhelper-platform/account"
+	"github.com/StuHelper/stuhelper-platform/policy"
 )
 
 type configRecord struct {
@@ -63,7 +64,7 @@ func (s *Service) Configure(ctx context.Context, p account.Principal, key string
 	if !valid(in.ID, 128) {
 		return out, NewErrorDetail(ErrUnprocessable, "invalid_field", "id", 0)
 	}
-	if !valid(in.School, 128) {
+	if !policy.ValidSchool(in.School) {
 		return out, NewErrorDetail(ErrUnprocessable, "invalid_field", "school", 0)
 	}
 	if in.ExpectedRevision < 0 {
@@ -80,6 +81,16 @@ func (s *Service) Configure(ctx context.Context, p account.Principal, key string
 	}
 	if in.AutoActions == nil {
 		in.AutoActions = []string{}
+	}
+	var effGrace int64
+	var hasEffGrace bool
+	if s.Policies != nil {
+		gSecs, ge := s.effectiveGraceSeconds(ctx, GroupConfig{GroupSettings: in.GroupSettings})
+		if ge != nil {
+			return out, ge
+		}
+		effGrace = gSecs
+		hasEffGrace = true
 	}
 	e := s.runScoped(ctx, []string{"group:" + in.ID, "receipt:" + p.Key() + ":" + key}, func(tx Tx) error {
 		c := GroupConfig{GroupSettings: in.GroupSettings}
@@ -138,10 +149,16 @@ func (s *Service) Configure(ctx context.Context, p account.Principal, key string
 			return e
 		}
 		out = record.GroupConfig
+		if hasEffGrace {
+			out.GraceSeconds = effGrace
+		}
 		return s.saveReceipt(tx, p.Key(), "configure", c.ID, key, in, out)
 	})
 	if e != nil {
 		return GroupConfig{}, e
+	}
+	if hasEffGrace {
+		out.GraceSeconds = effGrace
 	}
 	return out, nil
 }
@@ -161,6 +178,13 @@ func (s *Service) Configuration(ctx context.Context, p account.Principal, g stri
 	})
 	if e != nil {
 		return GroupConfig{}, e
+	}
+	if s.Policies != nil {
+		if effGrace, ge := s.effectiveGraceSeconds(ctx, c); ge != nil {
+			return GroupConfig{}, ge
+		} else {
+			c.GraceSeconds = effGrace
+		}
 	}
 	return c, nil
 }

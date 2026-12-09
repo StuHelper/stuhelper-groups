@@ -2155,16 +2155,18 @@ type GroupConfig struct {
 	DiceSides       int64                    `json:"dice_sides"`
 
 	// Discoverable Whether the group appears in the student-facing directory.
-	Discoverable     bool            `json:"discoverable"`
-	FrequencyLimit   int64           `json:"frequency_limit"`
-	FrequencySeconds int64           `json:"frequency_seconds"`
-	GraceSeconds     int64           `json:"grace_seconds"`
-	Id               string          `json:"id"`
-	Keywords         []string        `json:"keywords"`
-	Mode             GroupConfigMode `json:"mode"`
-	MuteProbability  int64           `json:"mute_probability"`
-	MuteSeconds      int64           `json:"mute_seconds"`
-	Name             string          `json:"name"`
+	Discoverable     bool  `json:"discoverable"`
+	FrequencyLimit   int64 `json:"frequency_limit"`
+	FrequencySeconds int64 `json:"frequency_seconds"`
+
+	// GraceSeconds Effective grace period in seconds. When the unified platform policy center is enabled, groups.grace_period_days at the school scope is authoritative and returned on read.
+	GraceSeconds    int64           `json:"grace_seconds"`
+	Id              string          `json:"id"`
+	Keywords        []string        `json:"keywords"`
+	Mode            GroupConfigMode `json:"mode"`
+	MuteProbability int64           `json:"mute_probability"`
+	MuteSeconds     int64           `json:"mute_seconds"`
+	Name            string          `json:"name"`
 
 	// Number Masked QQ group number; only its final four digits are shown.
 	Number string `json:"number"`
@@ -2221,16 +2223,18 @@ type GroupConfigInput struct {
 	Discoverable *bool `json:"discoverable,omitempty"`
 
 	// ExpectedRevision 0 creates a group; otherwise must equal the current revision. A successful update increments revision by one.
-	ExpectedRevision int64                `json:"expected_revision"`
-	FrequencyLimit   int64                `json:"frequency_limit"`
-	FrequencySeconds int64                `json:"frequency_seconds"`
-	GraceSeconds     int64                `json:"grace_seconds"`
-	Id               string               `json:"id"`
-	Keywords         []string             `json:"keywords"`
-	Mode             GroupConfigInputMode `json:"mode"`
-	MuteProbability  int64                `json:"mute_probability"`
-	MuteSeconds      int64                `json:"mute_seconds"`
-	Name             string               `json:"name"`
+	ExpectedRevision int64 `json:"expected_revision"`
+	FrequencyLimit   int64 `json:"frequency_limit"`
+	FrequencySeconds int64 `json:"frequency_seconds"`
+
+	// GraceSeconds Effective grace period in seconds. When the unified platform policy center is enabled, groups.grace_period_days at the school scope is authoritative and returned on read.
+	GraceSeconds    int64                `json:"grace_seconds"`
+	Id              string               `json:"id"`
+	Keywords        []string             `json:"keywords"`
+	Mode            GroupConfigInputMode `json:"mode"`
+	MuteProbability int64                `json:"mute_probability"`
+	MuteSeconds     int64                `json:"mute_seconds"`
+	Name            string               `json:"name"`
 
 	// Number Optional real group number for create/update; omitted preserves the stored masked number.
 	Number *string `json:"number,omitempty"`
@@ -2376,6 +2380,7 @@ type Message struct {
 	Id          string     `json:"id"`
 	Owner       string     `json:"owner"`
 	Recalled    bool       `json:"recalled"`
+	RecalledAt  *time.Time `json:"recalled_at,omitempty"`
 }
 
 // MessagePage defines model for MessagePage.
@@ -2791,6 +2796,9 @@ type ListGroupDirectoryParams struct {
 	Category *ListGroupDirectoryParamsCategory `form:"category,omitempty" json:"category,omitempty"`
 	Cursor   *string                           `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit    *int                              `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// IfNoneMatch Strong ETag from a previous response for conditional 304 revalidation after live authorization.
+	IfNoneMatch *string `json:"If-None-Match,omitempty"`
 }
 
 // ListGroupDirectoryParamsCategory defines parameters for ListGroupDirectory.
@@ -5403,6 +5411,21 @@ func NewListGroupDirectoryRequest(server string, params *ListGroupDirectoryParam
 		return nil, err
 	}
 
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
 	return req, nil
 }
 
@@ -7447,6 +7470,20 @@ func (r BlacklistsResponse) ContentType() string {
 	return ""
 }
 
+// ListGroupDirectoryResponse200Headers the declared response headers of an HTTP 200 response for ListGroupDirectory
+type ListGroupDirectoryResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+	Vary         *string
+}
+
+// ListGroupDirectoryResponse304Headers the declared response headers of an HTTP 304 response for ListGroupDirectory
+type ListGroupDirectoryResponse304Headers struct {
+	CacheControl *string
+	ETag         *string
+	Vary         *string
+}
+
 type ListGroupDirectoryResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -7460,6 +7497,10 @@ type ListGroupDirectoryResponse struct {
 	JSON403 *Problem
 	// JSON503 the response for an HTTP 503 `application/json` response
 	JSON503 *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ListGroupDirectoryResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *ListGroupDirectoryResponse304Headers
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -10131,6 +10172,9 @@ func ParseListGroupDirectoryResponse(rsp *http.Response) (*ListGroupDirectoryRes
 		}
 		response.JSON200 = &dest
 
+	case rsp.StatusCode == 304:
+		break // No content-type
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest Problem
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -10159,6 +10203,57 @@ func ParseListGroupDirectoryResponse(rsp *http.Response) (*ListGroupDirectoryRes
 		}
 		response.JSON503 = &dest
 
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ListGroupDirectoryResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		if values := rsp.Header.Values("Vary"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Vary", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Vary = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers ListGroupDirectoryResponse304Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		if values := rsp.Header.Values("Vary"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Vary", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Vary = &value
+		}
+		response.Headers304 = &headers
 	}
 
 	return response, nil

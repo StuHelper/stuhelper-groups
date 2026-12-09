@@ -2144,6 +2144,15 @@
               "maximum": 100,
               "default": 50
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "description": "Strong ETag from a previous response for conditional 304 revalidation after live authorization.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2153,6 +2162,51 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DirectoryGroupPage"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Private conditional revalidation directive.",
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-cache"
+                }
+              },
+              "ETag": {
+                "description": "Strong validator bound to response content and caller scope.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Vary": {
+                "description": "Request headers that influence representation or authorization scope.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not Modified after live authentication and authorization.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Private conditional revalidation directive.",
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-cache"
+                }
+              },
+              "ETag": {
+                "description": "Strong validator bound to response content and caller scope.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Vary": {
+                "description": "Request headers that influence representation or authorization scope.",
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -2294,6 +2348,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid policy or idempotency key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Missing or invalid authentication.",
             "content": {
@@ -2314,26 +2378,6 @@
               }
             }
           },
-          "503": {
-            "description": "The policy authority is unavailable.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid policy or idempotency key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
           "409": {
             "description": "Revision mismatch or idempotency key reuse.",
             "content": {
@@ -2346,6 +2390,16 @@
           },
           "422": {
             "description": "The request does not match the policy schema.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The policy authority is unavailable.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2549,8 +2603,8 @@
               }
             }
           },
-          "503": {
-            "description": "The policy authority is unavailable.",
+          "404": {
+            "description": "Group was not found.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2559,8 +2613,8 @@
               }
             }
           },
-          "404": {
-            "description": "Group was not found.",
+          "503": {
+            "description": "The policy authority is unavailable.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2627,6 +2681,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid policy or idempotency key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Missing or invalid authentication.",
             "content": {
@@ -2647,18 +2711,8 @@
               }
             }
           },
-          "503": {
-            "description": "The policy authority is unavailable.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid policy or idempotency key.",
+          "404": {
+            "description": "Group was not found.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2687,8 +2741,8 @@
               }
             }
           },
-          "404": {
-            "description": "Group was not found.",
+          "503": {
+            "description": "The policy authority is unavailable.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3372,6 +3426,10 @@
               "maxLength": 128
             },
             "description": "Opaque media references. Backend proxy enforces current group access and the same expiry."
+          },
+          "recalled_at": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "required": [
@@ -3704,12 +3762,7 @@
             "type": "string",
             "maxLength": 128,
             "minLength": 1,
-            "pattern": "^[^/]+$",
-            "not": {
-              "enum": [
-                "*"
-              ]
-            }
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$"
           },
           "mode": {
             "type": "string",
@@ -3736,7 +3789,8 @@
             "type": "integer",
             "format": "int64",
             "minimum": 1,
-            "maximum": 31536000
+            "maximum": 31536000,
+            "description": "Effective grace period in seconds. When the unified platform policy center is enabled, groups.grace_period_days at the school scope is authoritative and returned on read."
           },
           "reminder_seconds": {
             "type": "integer",
@@ -3966,12 +4020,7 @@
             "type": "string",
             "maxLength": 128,
             "minLength": 1,
-            "pattern": "^[^/]+$",
-            "not": {
-              "enum": [
-                "*"
-              ]
-            }
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$"
           },
           "mode": {
             "type": "string",
@@ -3998,7 +4047,8 @@
             "type": "integer",
             "format": "int64",
             "minimum": 1,
-            "maximum": 31536000
+            "maximum": 31536000,
+            "description": "Effective grace period in seconds. When the unified platform policy center is enabled, groups.grace_period_days at the school scope is authoritative and returned on read."
           },
           "reminder_seconds": {
             "type": "integer",

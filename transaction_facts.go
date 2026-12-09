@@ -16,15 +16,30 @@ type observedFacts struct {
 	generation string
 }
 
+type observedInt64 struct {
+	value int64
+	err   error
+}
+
+type observedRecalledTTL struct {
+	value time.Duration
+	has   bool
+	err   error
+}
+
 // A write pass discovers its group locks and required facts using the same checks
 // as the final operation. An incomplete pass rolls back, including tentative inbox writes.
 type preparedTx struct {
 	Tx
-	held        map[string]bool
-	extra       map[string]bool
-	cached      map[factKey]observedFacts
-	needed      map[factKey]string
-	generations map[string]string
+	held              map[string]bool
+	extra             map[string]bool
+	cached            map[factKey]observedFacts
+	needed            map[factKey]string
+	cachedGrace       map[string]observedInt64
+	neededGrace       map[string]bool
+	cachedRecalledTTL map[string]observedRecalledTTL
+	neededRecalledTTL map[string]bool
+	generations       map[string]string
 }
 
 func (s *Service) runPrepared(ctx context.Context, scopes []string, fn func(*preparedTx) error) error {
@@ -35,8 +50,20 @@ func (s *Service) runPrepared(ctx context.Context, scopes []string, fn func(*pre
 		held[scope] = true
 	}
 	cached := make(map[factKey]observedFacts)
+	cachedGrace := make(map[string]observedInt64)
+	cachedRecalledTTL := make(map[string]observedRecalledTTL)
 	for call.Err() == nil {
-		pass := &preparedTx{held: held, extra: make(map[string]bool), cached: cached, needed: make(map[factKey]string), generations: make(map[string]string)}
+		pass := &preparedTx{
+			held:              held,
+			extra:             make(map[string]bool),
+			cached:            cached,
+			needed:            make(map[factKey]string),
+			cachedGrace:       cachedGrace,
+			neededGrace:       make(map[string]bool),
+			cachedRecalledTTL: cachedRecalledTTL,
+			neededRecalledTTL: make(map[string]bool),
+			generations:       make(map[string]string),
+		}
 		err := s.runScoped(call, slices.Collect(maps.Keys(held)), func(tx Tx) error {
 			pass.Tx = tx
 			return fn(pass)
@@ -53,6 +80,14 @@ func (s *Service) runPrepared(ctx context.Context, scopes []string, fn func(*pre
 				err = ErrUnavailable
 			}
 			cached[key] = observedFacts{value: facts, err: err, generation: gen}
+		}
+		for school := range pass.neededGrace {
+			secs, err := s.policyGraceSeconds(call, school)
+			cachedGrace[school] = observedInt64{value: secs, err: err}
+		}
+		for school := range pass.neededRecalledTTL {
+			ttl, has, err := s.recalledMessageViewTTL(call, school)
+			cachedRecalledTTL[school] = observedRecalledTTL{value: ttl, has: has, err: err}
 		}
 	}
 	return call.Err()

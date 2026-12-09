@@ -73,14 +73,22 @@ func (r *Repository) Transaction(ctx context.Context, fn func(g.Tx) error) error
 }
 func (t *transaction) Get(bucket, id string, v any) error {
 	var b []byte
-	e := t.tx.QueryRow(t.ctx, "SELECT data FROM groups.records WHERE bucket=$1 AND id=$2", bucket, id).Scan(&b)
+	var createdAt time.Time
+	e := t.tx.QueryRow(t.ctx, "SELECT data,created_at FROM groups.records WHERE bucket=$1 AND id=$2", bucket, id).Scan(&b, &createdAt)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return g.ErrNotFound
 	}
 	if e != nil {
 		return e
 	}
-	return json.Unmarshal(b, v)
+	if e = json.Unmarshal(b, v); e != nil {
+		return e
+	}
+	if msg, ok := v.(*g.Message); ok && (msg.Created == nil || msg.Created.IsZero()) && !createdAt.IsZero() {
+		ts := createdAt.UTC()
+		msg.Created = &ts
+	}
+	return nil
 }
 func (t *transaction) Put(bucket, id string, v any) error {
 	b, e := json.Marshal(v)

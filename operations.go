@@ -19,6 +19,7 @@ type Message struct {
 	Owner       string     `json:"owner"`
 	Body        string     `json:"body"`
 	Recalled    bool       `json:"recalled"`
+	RecalledAt  *time.Time `json:"recalled_at,omitempty"`
 	Expires     time.Time  `json:"expires"`
 	Created     *time.Time `json:"created,omitempty"`
 }
@@ -68,6 +69,10 @@ func (s *Service) Ingest(ctx context.Context, g string, event Event, m Message) 
 		now := s.now()
 		m.Created = &now
 		m.Expires = now.Add(time.Duration(c.RetentionSeconds) * time.Second)
+		if m.Recalled {
+			recalledAt := now
+			m.RecalledAt = &recalledAt
+		}
 		var previous Message
 		if err := tx.Get(bucket(g, "messages"), m.ID, &previous); err == nil {
 			if !s.now().Before(previous.Expires) {
@@ -76,6 +81,8 @@ func (s *Service) Ingest(ctx context.Context, g string, event Event, m Message) 
 			m.Expires = previous.Expires
 			if previous.Created != nil && !previous.Created.IsZero() {
 				m.Created = previous.Created
+			} else {
+				m.Created = nil
 			}
 			if m.Recalled {
 				m.Owner = previous.Owner
@@ -88,6 +95,10 @@ func (s *Service) Ingest(ctx context.Context, g string, event Event, m Message) 
 			}
 			if previous.Recalled {
 				m.Recalled = true
+				m.RecalledAt = previous.RecalledAt
+			} else if m.Recalled {
+				recalledAt := now
+				m.RecalledAt = &recalledAt
 			}
 		} else if !errors.Is(err, ErrNotFound) {
 			return err
@@ -829,8 +840,5 @@ func (s *Service) checkForward(ctx context.Context, tx ReadTx, actor account.Pri
 	if err := tx.Get(bucket(c.ID, "messages"), id, &msg); err != nil {
 		return err
 	}
-	if c.RetentionSeconds == 0 || !s.now().Before(msg.Expires) {
-		return ErrNotFound
-	}
-	return nil
+	return s.checkMessageReadableTx(ctx, tx, c, msg)
 }
