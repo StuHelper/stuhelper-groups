@@ -249,7 +249,7 @@ func TestConfigurationRevisionPasswordAndReplay(t *testing.T) {
 	in.Mode = "before"
 	in.ExpectedRevision = 2
 	beforeAudit, beforeEvents := count(t, f, "g/audit"), 0
-	if e := f.pool.QueryRow(ctx, "SELECT count(*) FROM groups.outbox").Scan(&beforeEvents); e != nil {
+	if e := f.pool.QueryRow(ctx, "SELECT count(*) FROM groups.outbox_events").Scan(&beforeEvents); e != nil {
 		t.Fatal(e)
 	}
 	var wg sync.WaitGroup
@@ -280,7 +280,7 @@ func TestConfigurationRevisionPasswordAndReplay(t *testing.T) {
 		t.Fatal("concurrent revision failure", success, conflict)
 	}
 	var afterEvents int
-	if e := f.pool.QueryRow(ctx, "SELECT count(*) FROM groups.outbox").Scan(&afterEvents); e != nil || afterEvents != beforeEvents+1 {
+	if e := f.pool.QueryRow(ctx, "SELECT count(*) FROM groups.outbox_events").Scan(&afterEvents); e != nil || afterEvents != beforeEvents+1 {
 		t.Fatal("conflict emitted event", e)
 	}
 	current, e := f.s.Configuration(ctx, manager, "g")

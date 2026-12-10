@@ -6,11 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/StuHelper/stuhelper-platform/account"
 	"github.com/StuHelper/stuhelper-platform/admin"
+	"github.com/StuHelper/stuhelper-platform/cache"
 	"github.com/StuHelper/stuhelper-platform/policy"
+	"github.com/StuHelper/stuhelper-platform/transport"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -280,6 +283,8 @@ type Repository interface {
 }
 type Service struct {
 	consuming        singleflight.Group
+	dirCacheOnce     sync.Once
+	dirCache         *cache.ReadThroughCache[string, transport.EncodedPayload]
 	PlatformIdentity admin.Identity
 	Repo             Repository
 	Auth             Authorizer

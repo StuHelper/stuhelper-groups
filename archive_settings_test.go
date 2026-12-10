@@ -102,7 +102,7 @@ func TestArchiveWorkerRejectsUpdatePolicyClaims(t *testing.T) {
 func pendingOutboxCount(t *testing.T, f *fixture) int {
 	t.Helper()
 	var count int
-	if err := f.pool.QueryRow(ctx, "SELECT count(*) FROM groups.outbox").Scan(&count); err != nil {
+	if err := f.pool.QueryRow(ctx, "SELECT count(*) FROM groups.outbox_events").Scan(&count); err != nil {
 		t.Fatal(err)
 	}
 	return count

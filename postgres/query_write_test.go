@@ -30,9 +30,23 @@ func queryWriteDatabase(t *testing.T) (*sql.DB, *pgx.ConnConfig) {
 		t.Fatal(err)
 	}
 	cfg.Database = name
-	db := stdlib.OpenDB(*cfg)
-	t.Cleanup(func() { db.Close(); _, _ = admin.Exec(`DROP DATABASE ` + name + ` WITH (FORCE)`); admin.Close() })
-	if _, err = db.Exec(Schema); err != nil {
+	pc, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pc.ConnConfig.Database = name
+	pool, err := pgxpool.NewWithConfig(context.Background(), pc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := stdlib.OpenDBFromPool(pool)
+	t.Cleanup(func() {
+		db.Close()
+		pool.Close()
+		_, _ = admin.Exec(`DROP DATABASE ` + name + ` WITH (FORCE)`)
+		admin.Close()
+	})
+	if err = (&Repository{Pool: pool}).Migrate(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	var triggers int

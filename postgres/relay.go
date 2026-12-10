@@ -2,77 +2,77 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
-	g "github.com/StuHelper/stuhelper-groups"
 	"time"
+
+	g "github.com/StuHelper/stuhelper-groups"
+	"github.com/StuHelper/stuhelper-groups/postgres/internal/db"
+	"github.com/StuHelper/stuhelper-platform/outbox"
 )
 
-// Relay owns one LISTEN connection. The host restarts Relay after connection
-// failure, with bounded backoff. Startup and reconnect immediately drain outbox.
-// deliver must persist consumer inbox before returning nil.
+// Relay owns one LISTEN connection and delegates event claiming, leasing,
+// delivery backoff, dead-lettering, and acknowledgement to the shared
+// stuhelper-platform/outbox queue.
 func (r *Repository) Relay(ctx context.Context, deliver func(context.Context, g.Event) error) error {
+	if deliver == nil {
+		return g.ErrInvalid
+	}
+	oq, e := r.OutboxQueue()
+	if e != nil {
+		return e
+	}
 	conn, e := r.Pool.Acquire(ctx)
 	if e != nil {
 		return e
 	}
 	defer conn.Release()
+	if _, e = conn.Exec(ctx, "LISTEN stuhelper_outbox"); e != nil {
+		return e
+	}
 	if _, e = conn.Exec(ctx, "LISTEN groups_outbox"); e != nil {
 		return e
 	}
 	defer func() {
 		c, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
 		defer cancel()
+		_, _ = conn.Exec(c, "UNLISTEN stuhelper_outbox")
 		_, _ = conn.Exec(c, "UNLISTEN groups_outbox")
 	}()
 	for {
 		if e = ctx.Err(); e != nil {
 			return e
 		}
-		excluded, e := r.deferredSubjects(ctx)
-		if e != nil {
-			return e
-		}
-		pending, e := r.PendingOutbox(ctx, 100, excluded)
-		if e != nil {
-			return e
-		}
-		failed := map[string]bool{}
-		for _, event := range pending {
-			if err := ctx.Err(); err != nil {
+		batchCtx := context.WithoutCancel(ctx)
+		n, e := oq.RelayBatch(batchCtx, r.Pool, 1, func(attemptCtx context.Context, ev outbox.Event) error {
+			var event g.Event
+			if err := json.Unmarshal(ev.Payload, &event); err != nil {
 				return err
 			}
-			if failed[event.Subject] {
-				continue
-			}
 			call, cancel := context.WithTimeout(g.WithTraceParent(ctx, event.TraceParent), 10*time.Second)
-			err := deliver(call, event)
-			cancel()
-			if err == nil {
-				confirm, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-				e = r.ConfirmOutbox(confirm, event.ID)
-				stop()
-			} else {
-				if err := ctx.Err(); err != nil {
-					return err
+			defer cancel()
+			if deadline, ok := attemptCtx.Deadline(); ok {
+				if rem := time.Until(deadline); rem < 10*time.Second {
+					var innerCancel context.CancelFunc
+					call, innerCancel = context.WithTimeout(g.WithTraceParent(ctx, event.TraceParent), max(rem, time.Millisecond))
+					defer innerCancel()
 				}
-				failed[event.Subject] = true
-				e = r.Failed(ctx, event.ID, r.now())
 			}
-			if e != nil {
-				return e
-			}
+			return deliver(call, event)
+		})
+		if e != nil {
+			return e
 		}
-		if len(pending) > 0 {
+		if n > 0 {
 			continue
 		}
 		delay := 60 * time.Second
-		var due *time.Time
-		e = r.Pool.QueryRow(ctx, `SELECT min(next_attempt) FROM groups.outbox o WHERE sent_at IS NULL AND NOT held AND NOT EXISTS(SELECT 1 FROM groups.outbox p WHERE p.sent_at IS NULL AND p.source=o.source AND p.subject=o.subject AND p.sequence<o.sequence)`).Scan(&due)
+		due, e := db.New(r.Pool).NextOutboxAttemptAt(ctx)
 		if e != nil {
 			return e
 		}
-		if due != nil {
-			d := due.Sub(r.now())
+		if due.Valid {
+			d := due.Time.Sub(r.now())
 			if d < time.Millisecond {
 				d = time.Millisecond
 			}

@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -35,9 +36,19 @@ func TestAccountQueryScopePaginationAndRuntime(t *testing.T) {
 	}
 	defer admin.Exec(`DROP DATABASE ` + name + ` WITH (FORCE)`)
 	cfg.Database = name
-	db := stdlib.OpenDB(*cfg)
+	ownerPoolCfg, e := pgxpool.ParseConfig(dsn)
+	if e != nil {
+		t.Fatal(e)
+	}
+	ownerPoolCfg.ConnConfig.Database = name
+	ownerPool, e := pgxpool.NewWithConfig(context.Background(), ownerPoolCfg)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer ownerPool.Close()
+	db := stdlib.OpenDBFromPool(ownerPool)
 	defer db.Close()
-	if _, e = db.Exec(Schema); e != nil {
+	if e = (&Repository{Pool: ownerPool}).Migrate(context.Background()); e != nil {
 		t.Fatal(e)
 	}
 	exec := func(s string, args ...any) {
@@ -58,6 +69,15 @@ func TestAccountQueryScopePaginationAndRuntime(t *testing.T) {
 	exec("ANALYZE groups.records")
 	var plan string
 	scopes := `[{"school":"*","group":"*"}]`
+	rawQueries, err := os.ReadFile("queries/groups.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, after, ok := strings.Cut(string(rawQueries), "-- name: ReadAccountRecords :many\n")
+	if !ok {
+		t.Fatal("missing ReadAccountRecords query")
+	}
+	accountQuerySQL := strings.TrimSpace(strings.Split(after, ";")[0])
 	if err := db.QueryRow("EXPLAIN (FORMAT JSON) "+accountQuerySQL, target.Key(), "", scopes, aq.Domain, 100, "[]", target.Issuer, target.Subject).Scan(&plan); err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +97,7 @@ func TestAccountQueryScopePaginationAndRuntime(t *testing.T) {
 	}
 	inspect(nodes[0].Plan)
 	// Repeating final-schema initialization must preserve stored records.
-	if _, e = db.Exec(Schema); e != nil {
+	if e = (&Repository{Pool: ownerPool}).Migrate(context.Background()); e != nil {
 		t.Fatal(e)
 	}
 	role := name + "_reader"

@@ -2,13 +2,34 @@ package groups
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/StuHelper/stuhelper-platform/account"
+	"github.com/StuHelper/stuhelper-platform/cache"
+	"github.com/StuHelper/stuhelper-platform/transport"
 )
+
+type DirectoryVersionTx interface {
+	DirectoryVersion(owner string, now time.Time) (string, error)
+}
+
+type staleDirectoryPayload struct {
+	payload transport.EncodedPayload
+}
+
+func (e *staleDirectoryPayload) Error() string { return "stale directory snapshot" }
+
+func (s *Service) directoryPayloadCache() *cache.ReadThroughCache[string, transport.EncodedPayload] {
+	s.dirCacheOnce.Do(func() {
+		s.dirCache = cache.New[string, transport.EncodedPayload](1024, 30*time.Second, func() time.Time { return s.now() })
+	})
+	return s.dirCache
+}
 
 // DirectoryRecord joins a discoverable group configuration with the caller's own
 // non-removed membership/application record when one exists.
@@ -69,6 +90,131 @@ func (s *Service) Directory(ctx context.Context, p account.Principal, q Director
 		return Page[DirectoryGroup]{Items: []DirectoryGroup{}}, e
 	}
 	return out, nil
+}
+
+// DirectoryEncoded returns a pre-encoded JSON payload and ETag revision after
+// live authentication, blacklist/eligibility checks, and L3 singleflight+LRU
+// caching so HTTP handlers serve 304/200 with zero duplicate JSON marshaling.
+func (s *Service) DirectoryEncoded(ctx context.Context, p account.Principal, q DirectoryQuery) (transport.EncodedPayload, error) {
+	if !p.Valid() {
+		return transport.EncodedPayload{}, ErrUnauthenticated
+	}
+	if q.Limit < 1 || q.Limit > 100 || (!validCursor(q.Cursor, 128) || strings.Contains(q.Cursor, "/")) {
+		return transport.EncodedPayload{}, ErrInvalid
+	}
+	if q.School != "" && (q.School == "*" || !valid(q.School, 128)) {
+		return transport.EncodedPayload{}, ErrInvalid
+	}
+	if q.Category != "" && !slices.Contains([]string{"school", "department", "grade", "course", "club"}, q.Category) {
+		return transport.EncodedPayload{}, ErrInvalid
+	}
+	call, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	owner := p.Key()
+	const maxSchools = 100
+	var schools []string
+	var generation string
+	var version string
+	hasVersion := false
+	now := s.now()
+	if err := s.runRead(call, func(tx ReadTx) error {
+		var err error
+		generation, err = s.directoryGeneration(tx, owner)
+		if err != nil {
+			return err
+		}
+		if vt, ok := tx.(DirectoryVersionTx); ok {
+			version, err = vt.DirectoryVersion(owner, now)
+			if err != nil {
+				return err
+			}
+			hasVersion = true
+		}
+		schools, err = tx.DirectoryStudentSchools(owner, q, now, maxSchools+1)
+		return err
+	}); err != nil {
+		if !errors.Is(err, ErrForbidden) {
+			err = ErrUnavailable
+		}
+		return transport.EncodedPayload{}, err
+	}
+	if len(schools) > maxSchools {
+		return transport.EncodedPayload{}, ErrUnavailable
+	}
+	factsBySchool := make(map[string]Facts, len(schools))
+	eligibleSchools := make([]string, 0, len(schools))
+	for _, school := range schools {
+		facts, err := s.currentFacts(call, owner, school)
+		if err != nil {
+			return transport.EncodedPayload{}, ErrUnavailable
+		}
+		if facts.StudentKnown && facts.Student {
+			eligibleSchools = append(eligibleSchools, school)
+			factsBySchool[school] = facts
+		}
+	}
+	loadPayload := func(loadCtx context.Context) (transport.EncodedPayload, error) {
+		out := Page[DirectoryGroup]{Items: []DirectoryGroup{}}
+		var latestVersion string
+		if err := s.runRead(loadCtx, func(tx ReadTx) error {
+			latestGen, err := s.directoryGeneration(tx, owner)
+			if err != nil {
+				return err
+			}
+			if generation != latestGen {
+				return ErrUnavailable
+			}
+			if hasVersion {
+				if vt, ok := tx.(DirectoryVersionTx); ok {
+					latestVersion, err = vt.DirectoryVersion(owner, s.now())
+					if err != nil {
+						return err
+					}
+				}
+			}
+			page, err := tx.DirectoryGroups(owner, q, s.now(), eligibleSchools)
+			if err != nil {
+				return err
+			}
+			for _, record := range page.Items {
+				item, err := directoryCard(owner, record, factsBySchool[record.Config.School])
+				if err != nil {
+					return err
+				}
+				out.Items = append(out.Items, item)
+			}
+			out.NextCursor = page.NextCursor
+			return nil
+		}); err != nil {
+			if !errors.Is(err, ErrForbidden) {
+				err = ErrUnavailable
+			}
+			return transport.EncodedPayload{}, err
+		}
+		payload, err := transport.EncodeJSONPayload("pending", out)
+		if err != nil {
+			return transport.EncodedPayload{}, ErrUnavailable
+		}
+		sum := sha256.Sum256(payload.RawJSON)
+		payload.ETagRevision = hex.EncodeToString(sum[:16])
+		if hasVersion && latestVersion != version {
+			return transport.EncodedPayload{}, &staleDirectoryPayload{payload: payload}
+		}
+		return payload, nil
+	}
+	if !hasVersion {
+		return loadPayload(call)
+	}
+	cacheKey := hash([]any{owner, q.School, q.Category, q.Cursor, q.Limit, generation, version, eligibleSchools, factsBySchool})
+	payload, err := s.directoryPayloadCache().Get(call, cacheKey, loadPayload)
+	if err != nil {
+		var stale *staleDirectoryPayload
+		if errors.As(err, &stale) {
+			return stale.payload, nil
+		}
+		return transport.EncodedPayload{}, err
+	}
+	return payload, nil
 }
 
 func (s *Service) readDirectory(ctx context.Context, owner string, q DirectoryQuery, out *Page[DirectoryGroup]) error {

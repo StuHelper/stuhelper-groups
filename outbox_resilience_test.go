@@ -66,7 +66,7 @@ func TestFanoutReceiverFailuresDoNotBlockHealthyTargetsOrSourceOutbox(t *testing
 		t.Fatal("disabled receiver got an action before fanout")
 	}
 	var raw []byte
-	if err := f.pool.QueryRow(ctx, "SELECT envelope FROM groups.outbox WHERE envelope->>'type'='groups.action.result' ORDER BY sequence DESC LIMIT 1").Scan(&raw); err != nil {
+	if err := f.pool.QueryRow(ctx, "SELECT payload FROM groups.outbox_events WHERE payload->>'type'='groups.action.result' ORDER BY seq DESC LIMIT 1").Scan(&raw); err != nil {
 		t.Fatal(err)
 	}
 	var ev g.Event

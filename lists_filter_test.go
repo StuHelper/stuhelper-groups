@@ -229,6 +229,9 @@ func TestMigrateLegacyCollectionAndPagePrefixedMessageIDs(t *testing.T) {
 	if _, err := f.pool.Exec(ctx, "UPDATE groups.records SET data=data-'created', query_changed_at=$1 WHERE bucket='g/messages' AND id='d1:002'", f.now); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := f.pool.Exec(ctx, `DROP TABLE IF EXISTS groups.goose_db_version, groups.schema_migration_checksums`); err != nil {
+		t.Fatal(err)
+	}
 	for range 2 {
 		if err := f.r.Migrate(ctx); err != nil {
 			t.Fatal(err)
