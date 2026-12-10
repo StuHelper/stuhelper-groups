@@ -276,7 +276,7 @@ func (t *transaction) Emit(event g.Event) error {
 	}); e != nil {
 		return e
 	}
-	return t.q.NotifyGroupsOutbox(t.ctx)
+	return nil
 }
 
 func (t *transaction) Accept(event g.Event) (bool, error) {

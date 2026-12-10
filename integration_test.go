@@ -500,42 +500,40 @@ func TestOutboxOrderingBackoffHeldRetryAndNotificationRollback(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		command(t, f, manager, fmt.Sprintf("warn%d", i), g.Command{Kind: "warn", Target: user.Key()})
 	}
-	events, e := f.r.PendingOutbox(ctx, 100, nil)
-	if e != nil || len(events) != 4 {
-		t.Fatalf("%d %v", len(events), e)
+	events := readPendingOutbox(t, f, 100, nil)
+	if len(events) != 4 {
+		t.Fatalf("%d", len(events))
 	}
 	first := events[0]
-	if e = f.r.Failed(ctx, first.ID, f.now); e != nil {
+	if e := f.r.Failed(ctx, first.ID, f.now); e != nil {
 		t.Fatal(e)
 	}
 	var next time.Time
 	var held bool
-	if e = f.pool.QueryRow(ctx, "SELECT next_attempt_at, status='dead_letter' FROM groups.outbox_events WHERE payload->>'id'=$1", first.ID).Scan(&next, &held); e != nil || !next.Equal(f.now.Add(5*time.Second)) || held {
+	if e := f.pool.QueryRow(ctx, "SELECT next_attempt_at, status='dead_letter' FROM groups.outbox_events WHERE payload->>'id'=$1", first.ID).Scan(&next, &held); e != nil || !next.Equal(f.now.Add(5*time.Second)) || held {
 		t.Fatal(next, held, e)
 	}
-	events, e = f.r.PendingOutbox(ctx, 100, []string{first.Subject})
-	if e != nil || len(events) != 0 {
-		t.Fatal("deferred subject not excluded", e)
+	events = readPendingOutbox(t, f, 100, []string{first.Subject})
+	if len(events) != 0 {
+		t.Fatal("deferred subject not excluded")
 	}
-	if e = f.r.Failed(ctx, first.ID, f.now.Add(25*time.Hour)); e != nil {
+	if e := f.r.Failed(ctx, first.ID, f.now.Add(25*time.Hour)); e != nil {
 		t.Fatal(e)
 	}
-	if e = f.pool.QueryRow(ctx, "SELECT status='dead_letter' FROM groups.outbox_events WHERE payload->>'id'=$1", first.ID).Scan(&held); e != nil || !held {
+	if e := f.pool.QueryRow(ctx, "SELECT status='dead_letter' FROM groups.outbox_events WHERE payload->>'id'=$1", first.ID).Scan(&held); e != nil || !held {
 		t.Fatal("not held", e)
 	}
-	if e = f.r.Retry(ctx, first.ID, f.now.Add(26*time.Hour)); e != nil {
+	if e := f.r.Retry(ctx, first.ID, f.now.Add(26*time.Hour)); e != nil {
 		t.Fatal(e)
 	}
-	events, e = f.r.PendingOutbox(ctx, 1, nil)
-	if e != nil || len(events) != 1 || events[0].ID != first.ID {
-		t.Fatal("retry changed event", e)
+	events = readPendingOutbox(t, f, 1, nil)
+	if len(events) != 1 || events[0].ID != first.ID {
+		t.Fatal("retry changed event")
 	}
-	if e = f.r.ConfirmOutbox(ctx, first.ID); e != nil {
-		t.Fatal(e)
-	}
-	events, e = f.r.PendingOutbox(ctx, 1, nil)
-	if e != nil || len(events) != 1 || events[0].Revision <= first.Revision {
-		t.Fatal("outbox ordering", e)
+	confirmOutboxByEnvelopeID(t, f, first.ID, f.now.Add(26*time.Hour))
+	events = readPendingOutbox(t, f, 1, nil)
+	if len(events) != 1 || events[0].Revision <= first.Revision {
+		t.Fatal("outbox ordering")
 	}
 
 }

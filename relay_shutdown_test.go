@@ -10,31 +10,31 @@ import (
 
 func TestRelayShutdownAndFirstFailure(t *testing.T) {
 	f := setup(t)
-	events, err := f.r.PendingOutbox(ctx, 1, nil)
-	if err != nil || len(events) != 1 {
-		t.Fatal(events, err)
+	events := readPendingOutbox(t, f, 1, nil)
+	if len(events) != 1 {
+		t.Fatal(events)
 	}
 	id := events[0].ID
 	now := f.now.Add(48 * time.Hour)
-	if err = f.r.Failed(ctx, id, now); err != nil {
+	if err := f.r.Failed(ctx, id, now); err != nil {
 		t.Fatal(err)
 	}
 	var held bool
-	if err = f.pool.QueryRow(ctx, "SELECT status='dead_letter' FROM groups.outbox_events WHERE payload->>'id'=$1", id).Scan(&held); err != nil || held {
+	if err := f.pool.QueryRow(ctx, "SELECT status='dead_letter' FROM groups.outbox_events WHERE payload->>'id'=$1", id).Scan(&held); err != nil || held {
 		t.Fatal("first failure held", err)
 	}
-	if err = f.r.Retry(ctx, id, f.now); err != nil {
+	if err := f.r.Retry(ctx, id, f.now); err != nil {
 		t.Fatal(err)
 	}
 	stop, cancel := context.WithCancel(ctx)
 	defer cancel()
-	err = f.r.Relay(stop, func(context.Context, g.Event) error { cancel(); return nil })
+	err := f.r.Relay(stop, func(context.Context, g.Event) error { cancel(); return nil })
 	if !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	events, err = f.r.PendingOutbox(ctx, 1, nil)
-	if err != nil || len(events) != 0 {
-		t.Fatalf("unconfirmed event: %v %v", events, err)
+	events = readPendingOutbox(t, f, 1, nil)
+	if len(events) != 0 {
+		t.Fatalf("unconfirmed event: %v", events)
 	}
 }
 
