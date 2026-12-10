@@ -76,42 +76,6 @@ func (q *Queries) CheckRuntimePrivs(ctx context.Context) (bool, error) {
 	return allowed, err
 }
 
-const confirmOutboxByEnvelopeID = `-- name: ConfirmOutboxByEnvelopeID :execrows
-WITH target AS (
-  SELECT id, payload, aggregate_id, revision, attempts, first_failed_at, status
-  FROM groups.outbox_events
-  WHERE ((payload->>'id') = $1::text OR id::text = $1::text)
-    AND (status <> 'delivering' OR lease_until IS NULL OR lease_until <= clock_timestamp())
-  FOR UPDATE
-), archived AS (
-  INSERT INTO groups.outbox_dead_letter_archive(event_id, envelope_id, aggregate_id, revision, attempts, first_failed_at, confirmed_at, payload)
-  SELECT id, COALESCE(payload->>'id', id::text), aggregate_id, revision, attempts, first_failed_at, $2::timestamptz, payload
-  FROM target
-  WHERE status = 'dead_letter'
-  ON CONFLICT (event_id) DO NOTHING
-)
-UPDATE groups.outbox_events e
-SET status = 'delivered',
-    sent_at = COALESCE(e.sent_at, $2::timestamptz),
-    lease_owner = NULL,
-    lease_until = NULL
-FROM target
-WHERE e.id = target.id
-`
-
-type ConfirmOutboxByEnvelopeIDParams struct {
-	Column1 string
-	Column2 pgtype.Timestamptz
-}
-
-func (q *Queries) ConfirmOutboxByEnvelopeID(ctx context.Context, arg ConfirmOutboxByEnvelopeIDParams) (int64, error) {
-	result, err := q.db.Exec(ctx, confirmOutboxByEnvelopeID, arg.Column1, arg.Column2)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const countPendingActions = `-- name: CountPendingActions :one
 SELECT count(*)::bigint
 FROM (
@@ -493,52 +457,6 @@ func (q *Queries) ListOwnerGroupRecords(ctx context.Context, arg ListOwnerGroupR
 	return items, nil
 }
 
-const listPendingOutbox = `-- name: ListPendingOutbox :many
-SELECT e.payload
-FROM groups.outbox_events AS e
-WHERE e.sent_at IS NULL
-  AND e.status = 'pending'
-  AND e.next_attempt_at <= clock_timestamp()
-  AND NOT (e.aggregate_id = ANY(COALESCE($2::text[], ARRAY[]::text[])))
-  AND NOT EXISTS (
-    SELECT 1
-    FROM groups.outbox_events AS prior
-    WHERE prior.aggregate_id = e.aggregate_id
-      AND prior.seq < e.seq
-      AND (
-        prior.status IN ('delivering', 'dead_letter')
-        OR (prior.status = 'pending' AND prior.next_attempt_at > clock_timestamp())
-      )
-  )
-ORDER BY (e.payload->>'subject') COLLATE "C", ((e.payload->>'revision')::bigint), (e.payload->>'id') COLLATE "C"
-LIMIT $1
-`
-
-type ListPendingOutboxParams struct {
-	Limit   int32
-	Column2 []string
-}
-
-func (q *Queries) ListPendingOutbox(ctx context.Context, arg ListPendingOutboxParams) ([][]byte, error) {
-	rows, err := q.db.Query(ctx, listPendingOutbox, arg.Limit, arg.Column2)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := [][]byte{}
-	for rows.Next() {
-		var payload []byte
-		if err := rows.Scan(&payload); err != nil {
-			return nil, err
-		}
-		items = append(items, payload)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const lockModuleExclusive = `-- name: LockModuleExclusive :exec
 SELECT pg_advisory_xact_lock(7420719)
 `
@@ -625,15 +543,6 @@ func (q *Queries) NextOutboxAttemptAt(ctx context.Context) (pgtype.Timestamptz, 
 	var due pgtype.Timestamptz
 	err := row.Scan(&due)
 	return due, err
-}
-
-const notifyGroupsOutbox = `-- name: NotifyGroupsOutbox :exec
-SELECT pg_notify('groups_outbox', '')
-`
-
-func (q *Queries) NotifyGroupsOutbox(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, notifyGroupsOutbox)
-	return err
 }
 
 const pruneDeliveredOutbox = `-- name: PruneDeliveredOutbox :one

@@ -30,14 +30,10 @@ func (r *Repository) Relay(ctx context.Context, deliver func(context.Context, g.
 	if _, e = conn.Exec(ctx, "LISTEN stuhelper_outbox"); e != nil {
 		return e
 	}
-	if _, e = conn.Exec(ctx, "LISTEN groups_outbox"); e != nil {
-		return e
-	}
 	defer func() {
 		c, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
 		defer cancel()
 		_, _ = conn.Exec(c, "UNLISTEN stuhelper_outbox")
-		_, _ = conn.Exec(c, "UNLISTEN groups_outbox")
 	}()
 	for {
 		if e = ctx.Err(); e != nil {

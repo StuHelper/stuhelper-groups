@@ -172,14 +172,12 @@ func TestPeriodicMaintenanceCleansExpiredReceiptsSentOutboxAndFrequencyWindows(t
 		t.Fatal(e)
 	}
 	f.r.Now = func() time.Time { return f.now }
-	pendingEvents, e := f.r.PendingOutbox(ctx, 100, nil)
-	if e != nil || len(pendingEvents) < 2 {
-		t.Fatalf("expected outbox events, got %d %v", len(pendingEvents), e)
+	pendingEvents := readPendingOutbox(t, f, 100, nil)
+	if len(pendingEvents) < 2 {
+		t.Fatalf("expected outbox events, got %d", len(pendingEvents))
 	}
 	// Confirm only the first event; leave remaining events unsent so we prove unsent events are never deleted!
-	if e := f.r.ConfirmOutbox(ctx, pendingEvents[0].ID); e != nil {
-		t.Fatal(e)
-	}
+	confirmOutboxByEnvelopeID(t, f, pendingEvents[0].ID, f.now)
 
 	// Advance 25 hours, create a fresh receipt & fresh frequency window for outsider.
 	f.now = f.now.Add(25 * time.Hour)
@@ -205,8 +203,8 @@ func TestPeriodicMaintenanceCleansExpiredReceiptsSentOutboxAndFrequencyWindows(t
 	if e != nil || deletedOutbox != 1 {
 		t.Fatalf("expected 1 confirmed old outbox row deleted, got %d err=%v", deletedOutbox, e)
 	}
-	stillPending, e := f.r.PendingOutbox(ctx, 100, nil)
-	if e != nil || len(stillPending) != len(pendingEvents)-1 {
+	stillPending := readPendingOutbox(t, f, 100, nil)
+	if len(stillPending) != len(pendingEvents)-1 {
 		t.Fatalf("unsent outbox events lost during cleanup: want %d, got %d", len(pendingEvents)-1, len(stillPending))
 	}
 
@@ -283,21 +281,20 @@ func TestSelfMuteRetryPreservesMemberConsent(t *testing.T) {
 }
 func TestCleanupRetainsConfirmedHeldOutbox(t *testing.T) {
 	f := setup(t)
-	events, err := f.r.PendingOutbox(ctx, 100, nil)
-	if err != nil || len(events) == 0 {
-		t.Fatal(events, err)
+	events := readPendingOutbox(t, f, 100, nil)
+	if len(events) == 0 {
+		t.Fatal(events)
 	}
 	id := events[0].ID
-	if err = f.r.Failed(ctx, id, f.now); err != nil {
+	if err := f.r.Failed(ctx, id, f.now); err != nil {
 		t.Fatal(err)
 	}
-	if err = f.r.Failed(ctx, id, f.now.Add(25*time.Hour)); err != nil {
+	if err := f.r.Failed(ctx, id, f.now.Add(25*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if err = f.r.ConfirmOutbox(ctx, id); err != nil {
-		t.Fatal(err)
-	}
+	confirmOutboxByEnvelopeID(t, f, id, f.now.Add(25*time.Hour))
 	var sent time.Time
+	var err error
 	if err = f.pool.QueryRow(ctx, "SELECT sent_at FROM groups.outbox_events WHERE payload->>'id'=$1 AND status='delivered'", id).Scan(&sent); err != nil {
 		t.Fatal(err)
 	}

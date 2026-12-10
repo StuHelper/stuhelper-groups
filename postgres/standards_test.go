@@ -184,16 +184,9 @@ func TestGroupsOutboxLeaseTakeoverDeadLetterAndAggregateOrder(t *testing.T) {
 		t.Fatalf("Enqueue failed: %q %q %v", id1, id2, err)
 	}
 
-	// Active lease on rev 1 must block compatibility PendingOutbox from returning rev 2 AND block ConfirmOutbox, Failed, and Retry on rev 1.
+	// Active lease on rev 1 must block Failed, Retry, and any second worker's RelayBatch on rev 1 / rev 2.
 	if _, err := pool.Exec(ctx, `UPDATE groups.outbox_events SET status='delivering', lease_owner='worker-a', lease_until=clock_timestamp() + interval '30 seconds' WHERE id=$1`, id1); err != nil {
 		t.Fatal(err)
-	}
-	pending, err := repo.PendingOutbox(ctx, 10, nil)
-	if err != nil || len(pending) != 0 {
-		t.Fatalf("expected rev 2 blocked behind active lease on rev 1, got %+v err=%v", pending, err)
-	}
-	if err := repo.ConfirmOutbox(ctx, "e1"); err == nil {
-		t.Fatal("ConfirmOutbox unexpectedly cleared active lease")
 	}
 	if err := repo.Failed(ctx, "e1", time.Now().UTC()); !errors.Is(err, g.ErrConflict) {
 		t.Fatalf("Failed unexpectedly modified active lease: %v", err)
@@ -210,13 +203,9 @@ func TestGroupsOutboxLeaseTakeoverDeadLetterAndAggregateOrder(t *testing.T) {
 		t.Fatalf("expected 0 claims while worker-a holds live lease after Retry attempt, got claimed=%d err=%v", claimed, err)
 	}
 
-	// Expired delivering head must ALSO remain excluded from non-claiming PendingOutbox (leaving takeover solely to RelayBatch).
+	// Expire worker-a's lease so RelayBatch reclaims id1 without holding exclusive locks during deliver callback.
 	if _, err := pool.Exec(ctx, `UPDATE groups.outbox_events SET lease_until=clock_timestamp() - interval '5 seconds' WHERE id=$1`, id1); err != nil {
 		t.Fatal(err)
-	}
-	pendingExpired, err := repo.PendingOutbox(ctx, 10, nil)
-	if err != nil || len(pendingExpired) != 0 {
-		t.Fatalf("expected expired delivering head and successor excluded from PendingOutbox, got %+v err=%v", pendingExpired, err)
 	}
 
 	var delivered atomic.Int32
@@ -250,8 +239,7 @@ func TestGroupsOutboxLeaseTakeoverDeadLetterAndAggregateOrder(t *testing.T) {
 		t.Fatalf("expected redelivery of id2, got n=%d err=%v", n, err)
 	}
 
-	// Confirming a dead-letter head must archive failure evidence, transition status to 'delivered',
-	// and immediately unblock successor revisions on the same aggregate in both PendingOutbox and RelayBatch.
+	// Requeueing and delivering a dead-letter head must immediately unblock successor revisions on the same aggregate in RelayBatch.
 	var dlHead, dlNext string
 	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		var e error
@@ -278,24 +266,24 @@ func TestGroupsOutboxLeaseTakeoverDeadLetterAndAggregateOrder(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE groups.outbox_events SET status='dead_letter', attempts=5, first_failed_at=clock_timestamp() - interval '25 hours' WHERE id=$1`, dlHead); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.ConfirmOutbox(ctx, "dl-1"); err != nil {
-		t.Fatalf("ConfirmOutbox on dead-letter head failed: %v", err)
+	if claimed, err := q.RelayBatch(ctx, pool, 10, func(context.Context, outbox.Event) error { return nil }); err != nil || claimed != 0 {
+		t.Fatalf("expected successor blocked behind dead-letter head, got claimed=%d err=%v", claimed, err)
 	}
-	var archived int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM groups.outbox_dead_letter_archive WHERE event_id=$1 AND envelope_id='dl-1'`, dlHead).Scan(&archived); err != nil || archived != 1 {
-		t.Fatalf("expected dead-letter evidence archived, got %d err=%v", archived, err)
+	if err := q.RequeueDeadLetter(ctx, pool, dlHead); err != nil {
+		t.Fatalf("RequeueDeadLetter failed: %v", err)
 	}
-	unblocked, err := repo.PendingOutbox(ctx, 10, nil)
-	if err != nil || len(unblocked) != 1 || unblocked[0].ID != "dl-2" {
-		t.Fatalf("expected dl-2 unblocked in PendingOutbox after dead-letter confirm, got %+v err=%v", unblocked, err)
+	var deliveredIDs []string
+	for range 2 {
+		n, err = q.RelayBatch(ctx, pool, 10, func(_ context.Context, ev outbox.Event) error {
+			deliveredIDs = append(deliveredIDs, ev.ID)
+			return nil
+		})
+		if err != nil || n != 1 {
+			t.Fatalf("expected sequential delivery after dead-letter requeue, got n=%d ids=%v err=%v", n, deliveredIDs, err)
+		}
 	}
-	var nextDelivered string
-	n, err = q.RelayBatch(ctx, pool, 10, func(_ context.Context, ev outbox.Event) error {
-		nextDelivered = ev.ID
-		return nil
-	})
-	if err != nil || n != 1 || nextDelivered != dlNext {
-		t.Fatalf("expected RelayBatch to deliver successor %s after dead-letter confirm, got n=%d id=%s err=%v", dlNext, n, nextDelivered, err)
+	if len(deliveredIDs) != 2 || deliveredIDs[0] != dlHead || deliveredIDs[1] != dlNext {
+		t.Fatalf("unexpected delivery order after dead-letter requeue: %v", deliveredIDs)
 	}
 }
 

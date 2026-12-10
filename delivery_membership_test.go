@@ -62,6 +62,7 @@ func inboxCount(t *testing.T, f *fixture, id string) int {
 
 func TestPendingOutboxExclusionLimitOrderingAndConfirmation(t *testing.T) {
 	f := setup(t)
+	_ = relayOneBatch(t, f, 100)
 	e := f.r.Transaction(ctx, func(tx g.Tx) error {
 		for i := 0; i < 105; i++ {
 			v := event(fmt.Sprintf("blocked-%03d", i), "groups", "a-blocked", "groups.test", int64(i+1))
@@ -74,8 +75,11 @@ func TestPendingOutboxExclusionLimitOrderingAndConfirmation(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	// Insertion order deliberately differs from revision and ID order.
-	for _, v := range []g.Event{event("z", "groups", "b-ready", "groups.test", 10), event("y", "groups", "b-ready", "groups.test", 2), event("x", "groups", "b-ready", "groups.test", 2), event("w", "groups", "c-ready", "groups.test", 1)} {
+	// Put a-blocked head in future backoff so healthy aggregates still deliver without starvation via RelayBatch.
+	if _, e = f.pool.Exec(ctx, `UPDATE groups.outbox_events SET attempts=1, first_failed_at=clock_timestamp(), next_attempt_at=clock_timestamp()+interval '1 hour' WHERE aggregate_id='a-blocked' AND revision=1`); e != nil {
+		t.Fatal(e)
+	}
+	for _, v := range []g.Event{event("b1", "groups", "b-ready", "groups.test", 1), event("b2", "groups", "b-ready", "groups.test", 2), event("c1", "groups", "c-ready", "groups.test", 1)} {
 		data, e := json.Marshal(v)
 		if e != nil {
 			t.Fatal(e)
@@ -84,76 +88,22 @@ func TestPendingOutboxExclusionLimitOrderingAndConfirmation(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
-	baseline, e := f.r.PendingOutbox(ctx, 100, nil)
-	if e != nil || len(baseline) != 100 {
-		t.Fatal(len(baseline), e)
+	batch1 := relayOneBatch(t, f, 100)
+	if len(batch1) != 2 {
+		t.Fatalf("expected 2 ready aggregate heads (b1, c1), got %+v", batch1)
 	}
-	for _, v := range baseline {
-		if v.Subject != "a-blocked" {
-			t.Fatal("fixture failed to fill blocked page", v)
-		}
+	ids1 := []string{batch1[0].ID, batch1[1].ID}
+	if !reflect.DeepEqual(ids1, []string{"b1", "c1"}) {
+		t.Fatalf("unexpected head order: %v", ids1)
 	}
-	again, e := f.r.PendingOutbox(ctx, 100, []string{})
-	if e != nil || !reflect.DeepEqual(again, baseline) {
-		t.Fatal("read mutated outbox or nil differs", e)
+	batch2 := relayOneBatch(t, f, 100)
+	if len(batch2) != 1 || batch2[0].ID != "b2" {
+		t.Fatalf("expected successor b2 after b1 delivered, got %+v", batch2)
 	}
-	excluded := []string{"a-blocked", "g"}
-	for len(excluded) < 1000 {
-		excluded = append(excluded, fmt.Sprint("absent-", len(excluded)))
-	}
-	rows, e := f.r.PendingOutbox(ctx, 100, excluded)
-	if e != nil {
-		t.Fatal(e)
-	}
-	ids := []string{}
-	for _, v := range rows {
-		ids = append(ids, v.ID)
-	}
-	if !reflect.DeepEqual(ids, []string{"x", "y", "z", "w"}) {
-		t.Fatal(ids)
-	}
-	f.r.Now = func() time.Time { return f.now }
-	if e = f.r.ConfirmOutbox(ctx, "x"); e != nil {
-		t.Fatal(e)
-	}
-	var first time.Time
-	if e = f.pool.QueryRow(ctx, "SELECT sent_at FROM groups.outbox_events WHERE payload->>'id'='x'").Scan(&first); e != nil {
-		t.Fatal(e)
-	}
-	f.now = f.now.Add(time.Hour)
-	if e = f.r.ConfirmOutbox(ctx, "x"); e != nil {
-		t.Fatal(e)
-	}
-	var second time.Time
-	if e = f.pool.QueryRow(ctx, "SELECT sent_at FROM groups.outbox_events WHERE payload->>'id'='x'").Scan(&second); e != nil || !first.Equal(second) {
-		t.Fatal("confirmation changed timestamp", e)
-	}
-	rows, e = f.r.PendingOutbox(ctx, 1, []string{"a-blocked", "c-ready", "g", "a-blocked"})
-	if e != nil || len(rows) != 1 || rows[0].ID != "y" {
-		t.Fatal(rows, e)
-	}
-	for _, limit := range []int{-1, 0, 101} {
-		if _, e = f.r.PendingOutbox(ctx, limit, nil); !errors.Is(e, g.ErrInvalid) {
-			t.Fatal(e)
-		}
-	}
-	if _, e = f.r.PendingOutbox(ctx, 100, append(excluded, "extra")); !errors.Is(e, g.ErrInvalid) {
-		t.Fatal(e)
-	}
-	rows, e = f.r.PendingOutbox(ctx, 100, []string{"a-blocked", "b-ready", "c-ready", "g"})
-	if e != nil || len(rows) != 0 {
-		t.Fatal(rows, e)
-	}
-	if e = f.r.ConfirmOutbox(ctx, "missing"); !errors.Is(e, g.ErrNotFound) {
-		t.Fatal(e)
-	}
-	canceled, cancel := context.WithCancel(ctx)
-	cancel()
-	if _, e = f.r.PendingOutbox(canceled, 1, nil); !errors.Is(e, context.Canceled) {
-		t.Fatal(e)
-	}
-	if e = f.r.ConfirmOutbox(canceled, "y"); !errors.Is(e, context.Canceled) {
-		t.Fatal(e)
+	// a-blocked remains pending behind its backed-off head.
+	var unconfirmed int
+	if e = f.pool.QueryRow(ctx, "SELECT count(*) FROM groups.outbox_events WHERE aggregate_id='a-blocked' AND sent_at IS NULL").Scan(&unconfirmed); e != nil || unconfirmed != 105 {
+		t.Fatalf("expected 105 blocked events untouched, got %d err=%v", unconfirmed, e)
 	}
 }
 
@@ -419,10 +369,7 @@ func TestRelayStopsFailedSubjectWithinBatchAndDeliversOthers(t *testing.T) {
 	}
 	deadline := time.Now().Add(2 * time.Second)
 	for {
-		rows, e := f.r.PendingOutbox(ctx, 100, []string{"a-blocked"})
-		if e != nil {
-			t.Fatal(e)
-		}
+		rows := readPendingOutbox(t, f, 100, []string{"a-blocked"})
 		if len(rows) == 0 {
 			break
 		}
@@ -444,9 +391,9 @@ func TestRelayStopsFailedSubjectWithinBatchAndDeliversOthers(t *testing.T) {
 	if e := f.pool.QueryRow(ctx, `SELECT count(*) FROM groups.outbox_events WHERE aggregate_id='a-blocked' AND sent_at IS NULL`).Scan(&unconfirmed); e != nil || unconfirmed != 20 {
 		t.Fatal("failed subject confirmed", unconfirmed, e)
 	}
-	pending, e := f.r.PendingOutbox(ctx, 100, nil)
-	if e != nil || len(pending) != 0 {
-		t.Fatal("delayed head failed to block successors", len(pending), e)
+	pending := readPendingOutbox(t, f, 100, nil)
+	if len(pending) != 0 {
+		t.Fatal("delayed head failed to block successors", len(pending))
 	}
 }
 

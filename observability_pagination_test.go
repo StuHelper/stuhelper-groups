@@ -67,14 +67,9 @@ func httpRequestWithHeaders(t *testing.T, f *fixture, p account.Principal, metho
 
 func drainPendingOutbox(t *testing.T, f *fixture) []g.Event {
 	t.Helper()
-	events, err := f.r.PendingOutbox(ctx, 100, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	events := readPendingOutbox(t, f, 100, nil)
 	for _, ev := range events {
-		if err := f.r.ConfirmOutbox(ctx, ev.ID); err != nil {
-			t.Fatal(err)
-		}
+		confirmOutboxByEnvelopeID(t, f, ev.ID, f.now)
 	}
 	return events
 }
@@ -276,10 +271,7 @@ func TestTypedCollectionDecodingAndGenericPageRoutes(t *testing.T) {
 	if _, err := f.s.Execute(ctx, "g", warnRes.ID); err != nil {
 		t.Fatal(err)
 	}
-	events, err := f.r.PendingOutbox(ctx, 100, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	events := readPendingOutbox(t, f, 100, nil)
 	for _, ev := range events {
 		if ev.Type == "groups.action.result" && ev.Subject == "g" {
 			if err := f.s.Fanout(ctx, ev); err != nil {
