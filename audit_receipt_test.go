@@ -57,6 +57,9 @@ func TestGroupMigrationPersistsExistingAdmissionHistory(t *testing.T) {
 	f := setup(t)
 	putBatchMember(t, f, user.Key(), "restored", true)
 	putBatchMember(t, f, outsider.Key(), "awaiting_verification", true)
+	if _, err := f.pool.Exec(ctx, `DROP TABLE IF EXISTS groups.goose_db_version, groups.schema_migration_checksums`); err != nil {
+		t.Fatal(err)
+	}
 	for range 2 {
 		if err := f.r.Migrate(ctx); err != nil {
 			t.Fatal(err)
@@ -85,6 +88,9 @@ INSERT INTO groups.records(bucket,id,data,created_at) VALUES
  ('batch_inputs','legacy-batch',to_jsonb('fixture-digest'::text),$1),
  ('receipts','legacy-scoped-receipt','{"Digest":"fixture-digest","Result":{}}',$1)`, expired)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `DROP TABLE IF EXISTS groups.goose_db_version, groups.schema_migration_checksums`); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {

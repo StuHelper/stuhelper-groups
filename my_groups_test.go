@@ -54,7 +54,7 @@ func personalPage(t *testing.T, f *fixture, p account.Principal, query string) g
 func databaseDigest(t *testing.T, f *fixture) string {
 	t.Helper()
 	var digest string
-	e := f.pool.QueryRow(ctx, `SELECT md5(COALESCE((SELECT string_agg(bucket||id||data::text,'' ORDER BY bucket,id) FROM groups.records),'')||COALESCE((SELECT string_agg(envelope::text,'' ORDER BY sequence) FROM groups.outbox),'')||COALESCE((SELECT string_agg(source||id||digest,'' ORDER BY source,id) FROM groups.inbox),''))`).Scan(&digest)
+	e := f.pool.QueryRow(ctx, `SELECT md5(COALESCE((SELECT string_agg(bucket||id||data::text,'' ORDER BY bucket,id) FROM groups.records),'')||COALESCE((SELECT string_agg(payload::text,'' ORDER BY seq) FROM groups.outbox_events),'')||COALESCE((SELECT string_agg(source||id||digest,'' ORDER BY source,id) FROM groups.inbox_digests),''))`).Scan(&digest)
 	if e != nil {
 		t.Fatal(e)
 	}

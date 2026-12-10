@@ -412,7 +412,7 @@ func TestRetentionInboxRollbackAndNoRecallViewAudit(t *testing.T) {
 		t.Fatal(err)
 	}
 	var n int
-	if err = f.pool.QueryRow(ctx, "SELECT count(*) FROM groups.inbox WHERE id='change'").Scan(&n); err != nil || n != 0 {
+	if err = f.pool.QueryRow(ctx, "SELECT count(*) FROM groups.inbox_digests WHERE id='change'").Scan(&n); err != nil || n != 0 {
 		t.Fatal("failed consumer committed inbox", err)
 	}
 	f.facts.err = nil
@@ -510,7 +510,7 @@ func TestOutboxOrderingBackoffHeldRetryAndNotificationRollback(t *testing.T) {
 	}
 	var next time.Time
 	var held bool
-	if e = f.pool.QueryRow(ctx, "SELECT next_attempt,held FROM groups.outbox WHERE id=$1", first.ID).Scan(&next, &held); e != nil || !next.Equal(f.now.Add(5*time.Second)) || held {
+	if e = f.pool.QueryRow(ctx, "SELECT next_attempt_at, status='dead_letter' FROM groups.outbox_events WHERE payload->>'id'=$1", first.ID).Scan(&next, &held); e != nil || !next.Equal(f.now.Add(5*time.Second)) || held {
 		t.Fatal(next, held, e)
 	}
 	events, e = f.r.PendingOutbox(ctx, 100, []string{first.Subject})
@@ -520,7 +520,7 @@ func TestOutboxOrderingBackoffHeldRetryAndNotificationRollback(t *testing.T) {
 	if e = f.r.Failed(ctx, first.ID, f.now.Add(25*time.Hour)); e != nil {
 		t.Fatal(e)
 	}
-	if e = f.pool.QueryRow(ctx, "SELECT held FROM groups.outbox WHERE id=$1", first.ID).Scan(&held); e != nil || !held {
+	if e = f.pool.QueryRow(ctx, "SELECT status='dead_letter' FROM groups.outbox_events WHERE payload->>'id'=$1", first.ID).Scan(&held); e != nil || !held {
 		t.Fatal("not held", e)
 	}
 	if e = f.r.Retry(ctx, first.ID, f.now.Add(26*time.Hour)); e != nil {
@@ -684,7 +684,7 @@ func TestSubscriptionTargetsRemainIndependentAndBatchPayloadConflict(t *testing.
 		t.Fatal(e)
 	}
 	var raw []byte
-	if e := f.pool.QueryRow(ctx, "SELECT envelope FROM groups.outbox WHERE envelope->>'type'='groups.action.result' ORDER BY sequence DESC LIMIT 1").Scan(&raw); e != nil {
+	if e := f.pool.QueryRow(ctx, "SELECT payload FROM groups.outbox_events WHERE payload->>'type'='groups.action.result' ORDER BY seq DESC LIMIT 1").Scan(&raw); e != nil {
 		t.Fatal(e)
 	}
 	var ev g.Event
@@ -767,7 +767,7 @@ func TestConcurrentEventDeduplicationAndExecutionClaim(t *testing.T) {
 		t.Fatal("duplicated messages")
 	}
 	var n int
-	if e := f.pool.QueryRow(ctx, "SELECT count(*) FROM groups.outbox WHERE envelope->>'type'='groups.message.changed'").Scan(&n); e != nil || n != 1 {
+	if e := f.pool.QueryRow(ctx, "SELECT count(*) FROM groups.outbox_events WHERE payload->>'type'='groups.message.changed'").Scan(&n); e != nil || n != 1 {
 		t.Fatal("duplicated event", e)
 	}
 	message.Body = "changed"

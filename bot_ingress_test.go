@@ -97,7 +97,7 @@ func TestBotIngressObjectStreamsAndRecalledAttachments(t *testing.T) {
 
 	// Once retention window expires, late recall must not revive message or emit message.changed.
 	var outboxBefore int
-	if err := f.pool.QueryRow(ctx, "SELECT count(*) FROM groups.outbox WHERE envelope->>'type'='groups.message.changed'").Scan(&outboxBefore); err != nil {
+	if err := f.pool.QueryRow(ctx, "SELECT count(*) FROM groups.outbox_events WHERE payload->>'type'='groups.message.changed'").Scan(&outboxBefore); err != nil {
 		t.Fatal(err)
 	}
 	f.now = f.now.Add(121 * time.Second)
@@ -105,7 +105,7 @@ func TestBotIngressObjectStreamsAndRecalledAttachments(t *testing.T) {
 		t.Fatal(err)
 	}
 	var outboxAfter int
-	if err := f.pool.QueryRow(ctx, "SELECT count(*) FROM groups.outbox WHERE envelope->>'type'='groups.message.changed'").Scan(&outboxAfter); err != nil {
+	if err := f.pool.QueryRow(ctx, "SELECT count(*) FROM groups.outbox_events WHERE payload->>'type'='groups.message.changed'").Scan(&outboxAfter); err != nil {
 		t.Fatal(err)
 	}
 	if outboxAfter != outboxBefore {

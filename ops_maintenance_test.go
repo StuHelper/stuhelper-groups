@@ -298,15 +298,15 @@ func TestCleanupRetainsConfirmedHeldOutbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	var sent time.Time
-	if err = f.pool.QueryRow(ctx, "SELECT sent_at FROM groups.outbox WHERE id=$1 AND held", id).Scan(&sent); err != nil {
+	if err = f.pool.QueryRow(ctx, "SELECT sent_at FROM groups.outbox_events WHERE payload->>'id'=$1 AND status='delivered'", id).Scan(&sent); err != nil {
 		t.Fatal(err)
 	}
 	f.now = sent.Add(48 * time.Hour)
 	if _, err = f.s.CleanupOutbox(ctx, 24*time.Hour); err != nil {
 		t.Fatal(err)
 	}
-	var retained bool
-	if err = f.pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM groups.outbox WHERE id=$1 AND held)", id).Scan(&retained); err != nil || !retained {
-		t.Fatal(retained, err)
+	var archived bool
+	if err = f.pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM groups.outbox_dead_letter_archive WHERE envelope_id=$1)", id).Scan(&archived); err != nil || !archived {
+		t.Fatal(archived, err)
 	}
 }

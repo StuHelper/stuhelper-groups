@@ -172,3 +172,9 @@ scenario_tests:
   BE-03:
     - problem_metadata_test.go#TestProblemSubcodesRetryAfterAndConfigFieldDiagnostics
     - integration_test.go#TestBEEntertainmentDisabledSelfOnlyCooldownAndNoViolation
+  MIGRATE-GOOSE-01:
+    - postgres/standards_test.go#TestGroupsGooseMigrationUpgradeAndTamperRejection
+  OUTBOX-LEASE-01:
+    - postgres/standards_test.go#TestGroupsOutboxLeaseTakeoverDeadLetterAndAggregateOrder
+  CACHE-L3-ETAG-01:
+    - directory_cache_etag_test.go#TestDirectoryL3CacheAndConditionalETag304

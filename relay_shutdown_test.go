@@ -20,7 +20,7 @@ func TestRelayShutdownAndFirstFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	var held bool
-	if err = f.pool.QueryRow(ctx, "SELECT held FROM groups.outbox WHERE id=$1", id).Scan(&held); err != nil || held {
+	if err = f.pool.QueryRow(ctx, "SELECT status='dead_letter' FROM groups.outbox_events WHERE payload->>'id'=$1", id).Scan(&held); err != nil || held {
 		t.Fatal("first failure held", err)
 	}
 	if err = f.r.Retry(ctx, id, f.now); err != nil {

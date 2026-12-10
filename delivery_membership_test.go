@@ -54,7 +54,7 @@ func member(t *testing.T, f *fixture, group string, owner account.Principal) g.M
 func inboxCount(t *testing.T, f *fixture, id string) int {
 	t.Helper()
 	var n int
-	if e := f.pool.QueryRow(ctx, "SELECT count(*) FROM groups.inbox WHERE id=$1", id).Scan(&n); e != nil {
+	if e := f.pool.QueryRow(ctx, "SELECT count(*) FROM groups.inbox_digests WHERE id=$1", id).Scan(&n); e != nil {
 		t.Fatal(e)
 	}
 	return n
@@ -80,7 +80,7 @@ func TestPendingOutboxExclusionLimitOrderingAndConfirmation(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		if _, e = f.pool.Exec(ctx, "INSERT INTO groups.outbox(id,source,subject,envelope,created_at) VALUES($1,$2,$3,$4,$5)", v.ID, v.Source, v.Subject, data, v.Time); e != nil {
+		if _, e = f.pool.Exec(ctx, "INSERT INTO groups.outbox_events(topic,aggregate_id,revision,payload,created_at) VALUES($1,$2,$3,$4,$5)", v.Type, v.Subject, v.Revision, data, v.Time); e != nil {
 			t.Fatal(e)
 		}
 	}
@@ -117,7 +117,7 @@ func TestPendingOutboxExclusionLimitOrderingAndConfirmation(t *testing.T) {
 		t.Fatal(e)
 	}
 	var first time.Time
-	if e = f.pool.QueryRow(ctx, "SELECT sent_at FROM groups.outbox WHERE id='x'").Scan(&first); e != nil {
+	if e = f.pool.QueryRow(ctx, "SELECT sent_at FROM groups.outbox_events WHERE payload->>'id'='x'").Scan(&first); e != nil {
 		t.Fatal(e)
 	}
 	f.now = f.now.Add(time.Hour)
@@ -125,7 +125,7 @@ func TestPendingOutboxExclusionLimitOrderingAndConfirmation(t *testing.T) {
 		t.Fatal(e)
 	}
 	var second time.Time
-	if e = f.pool.QueryRow(ctx, "SELECT sent_at FROM groups.outbox WHERE id='x'").Scan(&second); e != nil || !first.Equal(second) {
+	if e = f.pool.QueryRow(ctx, "SELECT sent_at FROM groups.outbox_events WHERE payload->>'id'='x'").Scan(&second); e != nil || !first.Equal(second) {
 		t.Fatal("confirmation changed timestamp", e)
 	}
 	rows, e = f.r.PendingOutbox(ctx, 1, []string{"a-blocked", "c-ready", "g", "a-blocked"})
@@ -307,7 +307,7 @@ func TestConsumeFailureRollsBackInboxAllGroupsAndOutbox(t *testing.T) {
 	})
 	ev := upstream("failure", "qq-binding", "binding/owner", user, 1)
 	var before int
-	if e := f.pool.QueryRow(ctx, "SELECT count(*) FROM groups.outbox").Scan(&before); e != nil {
+	if e := f.pool.QueryRow(ctx, "SELECT count(*) FROM groups.outbox_events").Scan(&before); e != nil {
 		t.Fatal(e)
 	}
 	if e := f.s.Consume(ctx, ev); !errors.Is(e, g.ErrUnavailable) {
@@ -323,7 +323,7 @@ func TestConsumeFailureRollsBackInboxAllGroupsAndOutbox(t *testing.T) {
 		}
 	}
 	var after, revision int
-	if e := f.pool.QueryRow(ctx, "SELECT count(*) FROM groups.outbox").Scan(&after); e != nil || before != after {
+	if e := f.pool.QueryRow(ctx, "SELECT count(*) FROM groups.outbox_events").Scan(&after); e != nil || before != after {
 		t.Fatal("outbox survived rollback", e)
 	}
 	if e := f.pool.QueryRow(ctx, "SELECT count(*) FROM groups.revisions WHERE source='qq-binding' AND subject='binding/owner'").Scan(&revision); e != nil || revision != 0 {
@@ -440,9 +440,13 @@ func TestRelayStopsFailedSubjectWithinBatchAndDeliversOthers(t *testing.T) {
 	if calls.Load() != 1 {
 		t.Fatal("failed stream overtook first event", calls.Load())
 	}
+	var unconfirmed int
+	if e := f.pool.QueryRow(ctx, `SELECT count(*) FROM groups.outbox_events WHERE aggregate_id='a-blocked' AND sent_at IS NULL`).Scan(&unconfirmed); e != nil || unconfirmed != 20 {
+		t.Fatal("failed subject confirmed", unconfirmed, e)
+	}
 	pending, e := f.r.PendingOutbox(ctx, 100, nil)
-	if e != nil || len(pending) != 20 {
-		t.Fatal("failed subject confirmed", len(pending), e)
+	if e != nil || len(pending) != 0 {
+		t.Fatal("delayed head failed to block successors", len(pending), e)
 	}
 }
 
