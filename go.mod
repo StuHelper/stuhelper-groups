@@ -3,7 +3,7 @@ module github.com/StuHelper/stuhelper-groups
 go 1.27.4
 
 require (
-	github.com/StuHelper/stuhelper-platform v0.1.1-0.20261209225747-aa379b7fbb20
+	github.com/StuHelper/stuhelper-platform v0.1.1-0.20261210193619-cd015a072069
 	github.com/getkin/kin-openapi v0.149.0
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
