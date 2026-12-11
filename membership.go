@@ -140,7 +140,9 @@ func (s *Service) Consume(ctx context.Context, event UpstreamEvent) error {
 		ctx = WithTraceParent(ctx, event.TraceParent)
 	}
 	pending := s.consuming.DoChan(hash(envelope), func() (any, error) {
-		return nil, s.consumeEvent(ctx, envelope, event.Data.Owner)
+		workCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		defer cancel()
+		return nil, s.consumeEvent(workCtx, envelope, event.Data.Owner)
 	})
 	select {
 	case result := <-pending:
