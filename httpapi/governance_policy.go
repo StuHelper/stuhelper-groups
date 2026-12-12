@@ -11,24 +11,24 @@ func registerGovernanceRoutes(mux *http.ServeMux, service *g.Service, wrap func(
 	const policy = "/api/v1/groups/{group}/governance-policy"
 	mux.HandleFunc("GET "+policy, wrap(func(w http.ResponseWriter, r *http.Request, p account.Principal) {
 		if r.URL.RawQuery != "" {
-			write(w, nil, g.ErrInvalid)
+			write(w, r, nil, g.ErrInvalid)
 			return
 		}
 		value, err := service.GovernancePolicy(r.Context(), p, r.PathValue("group"))
-		write(w, value, err)
+		writePrivate(w, r, value, err)
 	}))
 	mux.HandleFunc("PUT "+policy, wrap(func(w http.ResponseWriter, r *http.Request, p account.Principal) {
 		if r.URL.RawQuery != "" {
-			write(w, nil, g.ErrInvalid)
+			write(w, r, nil, g.ErrInvalid)
 			return
 		}
 		var input g.GovernancePolicyInput
 		if err := decode(w, r, "GovernancePolicyInput", &input); err != nil {
-			write(w, nil, err)
+			write(w, r, nil, err)
 			return
 		}
 		value, err := service.UpdateGovernancePolicy(r.Context(), p, r.PathValue("group"), r.Header.Get("Idempotency-Key"), input)
-		write(w, value, err)
+		write(w, r, value, err)
 	}))
 	const worker = "/api/v1/groups/operations/governance-policy/worker"
 	handler := GovernancePolicyWorkerHandler(service, "", nil)
@@ -40,29 +40,29 @@ func registerGovernanceRoutes(mux *http.ServeMux, service *g.Service, wrap func(
 func GovernancePolicyWorkerHandler(service *g.Service, group string, authenticate func(*http.Request) error) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if authenticate == nil {
-			write(w, nil, g.ErrUnauthenticated)
+			write(w, r, nil, g.ErrUnauthenticated)
 			return
 		}
 		if err := authenticate(r); err != nil {
-			write(w, nil, err)
+			write(w, r, nil, err)
 			return
 		}
 		if r.URL.RawQuery != "" {
-			write(w, nil, g.ErrInvalid)
+			write(w, r, nil, g.ErrInvalid)
 			return
 		}
 		if r.Method == http.MethodGet {
 			value, err := service.GovernancePolicyForWorker(r.Context(), group)
-			write(w, value, err)
+			write(w, r, value, err)
 			return
 		}
 		var input g.GovernanceWorkerAck
 		if err := decode(w, r, "GovernanceWorkerAck", &input); err != nil {
-			write(w, nil, err)
+			write(w, r, nil, err)
 			return
 		}
 		if err := service.AcknowledgeGovernanceWorker(r.Context(), group, input); err != nil {
-			write(w, nil, err)
+			write(w, r, nil, err)
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")

@@ -55,7 +55,7 @@
           "400": {
             "description": "groups_invalid_request: Malformed JSON, invalid pagination or missing/invalid idempotency key.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -65,7 +65,7 @@
           "401": {
             "description": "groups_unauthenticated: Missing or invalid authenticated identity.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -75,7 +75,7 @@
           "403": {
             "description": "groups_forbidden: Current identity cannot perform this operation.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -85,7 +85,7 @@
           "404": {
             "description": "groups_not_found: Requested group, member, message or related object does not exist.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -95,7 +95,7 @@
           "409": {
             "description": "groups_conflict: Stale expected_revision, immutable school change, or idempotency key reused with different content. groups_cooldown: Cooldown or pending action capacity prevents this operation.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -103,9 +103,9 @@
             }
           },
           "422": {
-            "description": "groups_unprocessable: Body does not match the selected command or request schema. groups_disabled: Feature is not configured or enabled.",
+            "description": "groups_unprocessable on invalid group input. A policy-managed grace_seconds override returns reason invalid_field and field grace_seconds. The response-only grace_policy_managed flag is forbidden in requests.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -115,7 +115,7 @@
           "503": {
             "description": "groups_unavailable: Database, authorization or fact provider is unavailable, or an upstream result cannot be verified.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -145,6 +145,14 @@
               "type": "string",
               "maxLength": 2048
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -156,12 +164,24 @@
                   "$ref": "#/components/schemas/GroupConfig"
                 }
               }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "400": {
             "description": "groups_invalid_request: Malformed JSON, invalid pagination or missing/invalid idempotency key.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -171,7 +191,7 @@
           "401": {
             "description": "groups_unauthenticated: Missing or invalid authenticated identity.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -181,7 +201,7 @@
           "403": {
             "description": "groups_forbidden: Current identity cannot perform this operation.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -191,7 +211,7 @@
           "404": {
             "description": "groups_not_found: Requested group, member, message or related object does not exist.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -201,9 +221,24 @@
           "503": {
             "description": "groups_unavailable: Database, authorization or fact provider is unavailable, or an upstream result cannot be verified.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The authorized representation has not changed.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -250,7 +285,7 @@
           "400": {
             "description": "groups_invalid_request: Malformed JSON, invalid pagination or missing/invalid idempotency key.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -260,7 +295,7 @@
           "401": {
             "description": "groups_unauthenticated: Missing or invalid authenticated identity.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -270,7 +305,7 @@
           "403": {
             "description": "groups_forbidden: Current identity cannot perform this operation.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -280,7 +315,7 @@
           "404": {
             "description": "groups_not_found: Requested group, member, message or related object does not exist.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -290,7 +325,7 @@
           "409": {
             "description": "groups_conflict: Stale expected_revision, immutable school change, or idempotency key reused with different content. groups_cooldown: Cooldown or pending action capacity prevents this operation.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -300,7 +335,7 @@
           "422": {
             "description": "groups_unprocessable: Body does not match the selected command or request schema. groups_disabled: Feature is not configured or enabled.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -310,7 +345,7 @@
           "503": {
             "description": "groups_unavailable: Database, authorization or fact provider is unavailable, or an upstream result cannot be verified.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -369,7 +404,7 @@
           "400": {
             "description": "groups_invalid_request: Malformed JSON, invalid pagination or missing/invalid idempotency key.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -379,7 +414,7 @@
           "401": {
             "description": "groups_unauthenticated: Missing or invalid authenticated identity.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -389,7 +424,7 @@
           "403": {
             "description": "groups_forbidden: Current identity cannot perform this operation.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -399,7 +434,7 @@
           "404": {
             "description": "groups_not_found: Requested group, member, message or related object does not exist.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -409,7 +444,7 @@
           "409": {
             "description": "groups_conflict: Stale expected_revision, immutable school change, or idempotency key reused with different content. groups_cooldown: Cooldown or pending action capacity prevents this operation.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -419,7 +454,7 @@
           "422": {
             "description": "groups_unprocessable: Body does not match the selected command or request schema. groups_disabled: Feature is not configured or enabled.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -429,7 +464,7 @@
           "503": {
             "description": "groups_unavailable: Database, authorization or fact provider is unavailable, or an upstream result cannot be verified.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -479,7 +514,7 @@
           "400": {
             "description": "groups_invalid_request: Malformed JSON, invalid pagination or missing/invalid idempotency key.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -489,7 +524,7 @@
           "401": {
             "description": "groups_unauthenticated: Missing or invalid authenticated identity.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -499,7 +534,7 @@
           "403": {
             "description": "groups_forbidden: Current identity cannot perform this operation.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -509,7 +544,7 @@
           "404": {
             "description": "groups_not_found: Requested group, member, message or related object does not exist.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -519,7 +554,7 @@
           "409": {
             "description": "groups_conflict: Stale expected_revision, immutable school change, or idempotency key reused with different content. groups_cooldown: Cooldown or pending action capacity prevents this operation.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -529,7 +564,7 @@
           "422": {
             "description": "groups_unprocessable: Body does not match the selected command or request schema. groups_disabled: Feature is not configured or enabled.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -539,7 +574,7 @@
           "503": {
             "description": "groups_unavailable: Database, authorization or fact provider is unavailable, or an upstream result cannot be verified.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -589,6 +624,14 @@
               "type": "string",
               "maxLength": 180
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -600,12 +643,24 @@
                   "$ref": "#/components/schemas/GroupSummaryPage"
                 }
               }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "400": {
             "description": "groups_invalid_request: Malformed JSON, invalid pagination or missing/invalid idempotency key.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -615,7 +670,7 @@
           "401": {
             "description": "groups_unauthenticated: Missing or invalid authenticated identity.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -625,7 +680,7 @@
           "403": {
             "description": "groups_forbidden: Current identity cannot perform this operation.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -635,9 +690,24 @@
           "503": {
             "description": "groups_unavailable: Database, authorization or fact provider is unavailable, or an upstream result cannot be verified.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The authorized representation has not changed.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -674,7 +744,7 @@
           "400": {
             "description": "groups_invalid_request: Malformed JSON, invalid pagination or missing/invalid idempotency key.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -684,7 +754,7 @@
           "401": {
             "description": "groups_unauthenticated: Missing or invalid authenticated identity.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -694,7 +764,7 @@
           "403": {
             "description": "groups_forbidden: Current identity cannot perform this operation.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -704,7 +774,7 @@
           "404": {
             "description": "groups_not_found: Requested group, member, message or related object does not exist.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -714,7 +784,7 @@
           "503": {
             "description": "groups_unavailable: Database, authorization or fact provider is unavailable, or an upstream result cannot be verified.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -801,7 +871,7 @@
           "400": {
             "description": "groups_invalid_request: Malformed JSON, invalid pagination or missing/invalid idempotency key.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -811,7 +881,7 @@
           "401": {
             "description": "groups_unauthenticated: Missing or invalid authenticated identity.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -821,7 +891,7 @@
           "403": {
             "description": "groups_forbidden: Current identity cannot perform this operation.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -831,7 +901,7 @@
           "404": {
             "description": "groups_not_found: Requested group, member, message or related object does not exist.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -841,7 +911,7 @@
           "503": {
             "description": "groups_unavailable: Database, authorization or fact provider is unavailable, or an upstream result cannot be verified.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -962,7 +1032,7 @@
           "400": {
             "description": "groups_invalid_request: Malformed JSON, invalid pagination or missing/invalid idempotency key.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -972,7 +1042,7 @@
           "401": {
             "description": "groups_unauthenticated: Missing or invalid authenticated identity.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -982,7 +1052,7 @@
           "403": {
             "description": "groups_forbidden: Current identity cannot perform this operation.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -992,7 +1062,7 @@
           "404": {
             "description": "groups_not_found: Requested group, member, message or related object does not exist.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1002,7 +1072,7 @@
           "503": {
             "description": "groups_unavailable: Database, authorization or fact provider is unavailable, or an upstream result cannot be verified.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1052,7 +1122,7 @@
           "400": {
             "description": "groups_invalid_request: Malformed JSON, invalid pagination or missing/invalid idempotency key.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1062,7 +1132,7 @@
           "401": {
             "description": "groups_unauthenticated: Missing or invalid authenticated identity.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1072,7 +1142,7 @@
           "403": {
             "description": "groups_forbidden: Current identity cannot perform this operation.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1082,7 +1152,7 @@
           "404": {
             "description": "groups_not_found: Requested group, member, message or related object does not exist.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1092,7 +1162,7 @@
           "503": {
             "description": "groups_unavailable: Database, authorization or fact provider is unavailable, or an upstream result cannot be verified.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1174,7 +1244,7 @@
           "400": {
             "description": "groups_invalid_request: Malformed JSON, invalid pagination or missing/invalid idempotency key.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1184,7 +1254,7 @@
           "401": {
             "description": "groups_unauthenticated: Missing or invalid authenticated identity.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1194,7 +1264,7 @@
           "403": {
             "description": "groups_forbidden: Current identity cannot perform this operation.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1204,7 +1274,7 @@
           "404": {
             "description": "groups_not_found: Requested group, member, message or related object does not exist.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1214,7 +1284,7 @@
           "503": {
             "description": "groups_unavailable: Database, authorization or fact provider is unavailable, or an upstream result cannot be verified.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1283,7 +1353,7 @@
           "400": {
             "description": "groups_invalid_request: Malformed JSON, invalid pagination or missing/invalid idempotency key.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1293,7 +1363,7 @@
           "401": {
             "description": "groups_unauthenticated: Missing or invalid authenticated identity.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1303,7 +1373,7 @@
           "403": {
             "description": "groups_forbidden: Current identity cannot perform this operation.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1313,7 +1383,7 @@
           "404": {
             "description": "groups_not_found: Requested group, member, message or related object does not exist.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1323,7 +1393,7 @@
           "503": {
             "description": "groups_unavailable: Database, authorization or fact provider is unavailable, or an upstream result cannot be verified.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1399,7 +1469,7 @@
           "400": {
             "description": "groups_invalid_request: Malformed JSON, invalid pagination or missing/invalid idempotency key.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1409,7 +1479,7 @@
           "401": {
             "description": "groups_unauthenticated: Missing or invalid authenticated identity.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1419,7 +1489,7 @@
           "403": {
             "description": "groups_forbidden: Current identity cannot perform this operation.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1429,7 +1499,7 @@
           "404": {
             "description": "groups_not_found: Requested group, member, message or related object does not exist.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1439,7 +1509,7 @@
           "503": {
             "description": "groups_unavailable: Database, authorization or fact provider is unavailable, or an upstream result cannot be verified.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1496,7 +1566,7 @@
           "400": {
             "description": "groups_invalid_request: Malformed JSON, invalid pagination or missing/invalid idempotency key.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1506,7 +1576,7 @@
           "401": {
             "description": "groups_unauthenticated: Missing or invalid authenticated identity.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1516,7 +1586,7 @@
           "403": {
             "description": "groups_forbidden: Current identity cannot perform this operation.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1526,7 +1596,7 @@
           "404": {
             "description": "groups_not_found: Requested group, member, message or related object does not exist.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1536,7 +1606,7 @@
           "503": {
             "description": "groups_unavailable: Database, authorization or fact provider is unavailable, or an upstream result cannot be verified.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1593,7 +1663,7 @@
           "400": {
             "description": "groups_invalid_request: Malformed JSON, invalid pagination or missing/invalid idempotency key.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1603,7 +1673,7 @@
           "401": {
             "description": "groups_unauthenticated: Missing or invalid authenticated identity.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1613,7 +1683,7 @@
           "403": {
             "description": "groups_forbidden: Current identity cannot perform this operation.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1623,7 +1693,7 @@
           "404": {
             "description": "groups_not_found: Requested group, member, message or related object does not exist.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1633,7 +1703,7 @@
           "503": {
             "description": "groups_unavailable: Database, authorization or fact provider is unavailable, or an upstream result cannot be verified.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1690,7 +1760,7 @@
           "400": {
             "description": "groups_invalid_request: Malformed JSON, invalid pagination or missing/invalid idempotency key.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1700,7 +1770,7 @@
           "401": {
             "description": "groups_unauthenticated: Missing or invalid authenticated identity.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1710,7 +1780,7 @@
           "403": {
             "description": "groups_forbidden: Current identity cannot perform this operation.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1720,7 +1790,7 @@
           "404": {
             "description": "groups_not_found: Requested group, member, message or related object does not exist.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1730,7 +1800,7 @@
           "503": {
             "description": "groups_unavailable: Database, authorization or fact provider is unavailable, or an upstream result cannot be verified.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1787,7 +1857,7 @@
           "400": {
             "description": "groups_invalid_request: Malformed JSON, invalid pagination or missing/invalid idempotency key.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1797,7 +1867,7 @@
           "401": {
             "description": "groups_unauthenticated: Missing or invalid authenticated identity.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1807,7 +1877,7 @@
           "403": {
             "description": "groups_forbidden: Current identity cannot perform this operation.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1817,7 +1887,7 @@
           "404": {
             "description": "groups_not_found: Requested group, member, message or related object does not exist.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1827,7 +1897,7 @@
           "503": {
             "description": "groups_unavailable: Database, authorization or fact provider is unavailable, or an upstream result cannot be verified.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1884,7 +1954,7 @@
           "400": {
             "description": "groups_invalid_request: Malformed JSON, invalid pagination or missing/invalid idempotency key.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1894,7 +1964,7 @@
           "401": {
             "description": "groups_unauthenticated: Missing or invalid authenticated identity.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1904,7 +1974,7 @@
           "403": {
             "description": "groups_forbidden: Current identity cannot perform this operation.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1914,7 +1984,7 @@
           "404": {
             "description": "groups_not_found: Requested group, member, message or related object does not exist.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1924,7 +1994,7 @@
           "503": {
             "description": "groups_unavailable: Database, authorization or fact provider is unavailable, or an upstream result cannot be verified.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1972,7 +2042,7 @@
           "400": {
             "description": "groups_invalid_request: Malformed JSON, invalid pagination or missing/invalid idempotency key.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1982,7 +2052,7 @@
           "401": {
             "description": "groups_unauthenticated: Missing or invalid authenticated identity.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -1992,7 +2062,7 @@
           "503": {
             "description": "groups_unavailable: Database, authorization or fact provider is unavailable, or an upstream result cannot be verified.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2049,7 +2119,7 @@
           "400": {
             "description": "groups_invalid_request: Malformed JSON, invalid pagination or missing/invalid idempotency key.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2059,7 +2129,7 @@
           "401": {
             "description": "groups_unauthenticated: Missing or invalid authenticated identity.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2069,7 +2139,7 @@
           "403": {
             "description": "groups_forbidden: Current identity cannot perform this operation.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2079,7 +2149,7 @@
           "404": {
             "description": "groups_not_found: Requested group, member, message or related object does not exist.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2089,7 +2159,7 @@
           "503": {
             "description": "groups_unavailable: Database, authorization or fact provider is unavailable, or an upstream result cannot be verified.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2214,7 +2284,7 @@
           "400": {
             "description": "groups_invalid_request: Invalid school, category or pagination query parameters.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2224,7 +2294,7 @@
           "401": {
             "description": "groups_unauthenticated: Missing or invalid authenticated identity.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2234,7 +2304,7 @@
           "403": {
             "description": "groups_forbidden: Caller is restricted from discovering groups in the requested scope.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2244,7 +2314,7 @@
           "503": {
             "description": "groups_unavailable: Database or fact provider is unavailable, or an upstream result cannot be verified.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2268,12 +2338,24 @@
                   "$ref": "#/components/schemas/ArchiveSettingsRead"
                 }
               }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "400": {
             "description": "Unexpected query parameters or invalid input.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2283,7 +2365,7 @@
           "401": {
             "description": "Missing or invalid authentication.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2293,7 +2375,7 @@
           "403": {
             "description": "Current identity is not authorized to read this policy.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2303,14 +2385,39 @@
           "503": {
             "description": "The policy authority is unavailable.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
               }
             }
+          },
+          "304": {
+            "description": "The authorized representation has not changed.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       },
       "put": {
         "operationId": "updateArchiveSettings",
@@ -2351,7 +2458,7 @@
           "400": {
             "description": "Invalid policy or idempotency key.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2361,7 +2468,7 @@
           "401": {
             "description": "Missing or invalid authentication.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2371,7 +2478,7 @@
           "403": {
             "description": "Current identity is not authorized to read this policy.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2381,7 +2488,7 @@
           "409": {
             "description": "Revision mismatch or idempotency key reuse.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2391,7 +2498,7 @@
           "422": {
             "description": "The request does not match the policy schema.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2401,7 +2508,7 @@
           "503": {
             "description": "The policy authority is unavailable.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2434,7 +2541,7 @@
           "400": {
             "description": "Unexpected query parameters or invalid input.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2444,7 +2551,7 @@
           "401": {
             "description": "Missing or invalid authentication.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2454,7 +2561,7 @@
           "403": {
             "description": "The host denies worker policy access.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2464,7 +2571,7 @@
           "503": {
             "description": "The policy authority is unavailable.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2498,7 +2605,7 @@
           "400": {
             "description": "Unexpected query parameters or invalid input.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2508,7 +2615,7 @@
           "401": {
             "description": "Missing or invalid authentication.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2518,7 +2625,7 @@
           "403": {
             "description": "The host denies worker policy access.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2528,7 +2635,7 @@
           "409": {
             "description": "The worker must fetch the current revision before acknowledging it.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2538,7 +2645,7 @@
           "422": {
             "description": "Invalid acknowledgment body.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2548,7 +2655,7 @@
           "503": {
             "description": "The policy authority is unavailable.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2571,12 +2678,24 @@
                   "$ref": "#/components/schemas/GovernancePolicyView"
                 }
               }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "400": {
             "description": "Unexpected query parameters or invalid input.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2586,7 +2705,7 @@
           "401": {
             "description": "Missing or invalid authentication.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2596,7 +2715,7 @@
           "403": {
             "description": "Current identity is not authorized to read this policy.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2606,7 +2725,7 @@
           "404": {
             "description": "Group was not found.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2616,9 +2735,24 @@
           "503": {
             "description": "The policy authority is unavailable.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The authorized representation has not changed.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -2632,6 +2766,14 @@
             "schema": {
               "type": "string",
               "maxLength": 2048
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           }
         ]
@@ -2684,7 +2826,7 @@
           "400": {
             "description": "Invalid policy or idempotency key.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2694,7 +2836,7 @@
           "401": {
             "description": "Missing or invalid authentication.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2704,7 +2846,7 @@
           "403": {
             "description": "Current identity is not authorized to read this policy.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2714,7 +2856,7 @@
           "404": {
             "description": "Group was not found.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2724,7 +2866,7 @@
           "409": {
             "description": "Revision changed, idempotency key conflicts, or current executor registration is unavailable.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2734,7 +2876,7 @@
           "422": {
             "description": "The request does not match the policy schema.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2744,7 +2886,7 @@
           "503": {
             "description": "The policy authority is unavailable.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2777,7 +2919,7 @@
           "400": {
             "description": "Unexpected query parameters or invalid input.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2787,7 +2929,7 @@
           "401": {
             "description": "Missing or invalid authentication.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2797,7 +2939,7 @@
           "403": {
             "description": "The host denies worker policy access.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2807,7 +2949,7 @@
           "503": {
             "description": "The policy authority is unavailable.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2841,7 +2983,7 @@
           "400": {
             "description": "Unexpected query parameters or invalid input.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2851,7 +2993,7 @@
           "401": {
             "description": "Missing or invalid authentication.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2861,7 +3003,7 @@
           "403": {
             "description": "The host denies worker policy access.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2871,7 +3013,7 @@
           "409": {
             "description": "The worker must fetch the current revision before acknowledging it.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2881,7 +3023,7 @@
           "422": {
             "description": "Invalid acknowledgment body.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2891,7 +3033,7 @@
           "503": {
             "description": "The policy authority is unavailable.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -3165,10 +3307,32 @@
             "format": "int64",
             "minimum": 1,
             "description": "Optional remaining cooldown seconds; paired with the HTTP Retry-After header."
+          },
+          "type": {
+            "type": "string",
+            "format": "uri-reference"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
           }
         },
         "required": [
-          "code"
+          "code",
+          "type",
+          "title",
+          "status",
+          "request_id"
         ]
       },
       "Bulk": {
@@ -3957,6 +4121,11 @@
           "password_hint": {
             "type": "string",
             "maxLength": 256
+          },
+          "grace_policy_managed": {
+            "type": "boolean",
+            "readOnly": true,
+            "description": "True when the platform policy center controls this group’s grace period. This value grants no policy editing rights."
           }
         },
         "required": [
@@ -3996,7 +4165,8 @@
           "password_hint",
           "number",
           "revision",
-          "password_set"
+          "password_set",
+          "grace_policy_managed"
         ]
       },
       "GroupConfigInput": {
@@ -4048,7 +4218,7 @@
             "format": "int64",
             "minimum": 1,
             "maximum": 31536000,
-            "description": "Effective grace period in seconds. When the unified platform policy center is enabled, groups.grace_period_days at the school scope is authoritative and returned on read."
+            "description": "Grace period in seconds. With the policy center enabled, new groups inherit groups.grace_period_days for their school. Updates must echo the effective grace_seconds from GET. Change the school policy in the policy center."
           },
           "reminder_seconds": {
             "type": "integer",
