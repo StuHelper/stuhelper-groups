@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
-	"sync"
 	"unicode/utf8"
 
 	g "github.com/StuHelper/stuhelper-groups"
@@ -32,11 +31,11 @@ func handleGroupPage[T any](
 	mux.HandleFunc(pattern, wrap(func(w http.ResponseWriter, r *http.Request, p account.Principal) {
 		cursor, limit, e := pagination(r)
 		if e != nil {
-			write(w, nil, e)
+			write(w, r, nil, e)
 			return
 		}
 		v, e := fn(r.Context(), p, r.PathValue("group"), cursor, limit)
-		write(w, v, e)
+		write(w, r, v, e)
 	}))
 }
 
@@ -45,12 +44,12 @@ func Handler(s *g.Service, identity Identity) http.Handler {
 	wrap := func(fn func(http.ResponseWriter, *http.Request, account.Principal)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			if identity == nil {
-				write(w, nil, g.ErrUnauthenticated)
+				write(w, r, nil, g.ErrUnauthenticated)
 				return
 			}
 			p, e := identity(r)
 			if e != nil || !p.Valid() {
-				write(w, nil, g.ErrUnauthenticated)
+				write(w, r, nil, g.ErrUnauthenticated)
 				return
 			}
 			if tp := r.Header.Get("Traceparent"); tp != "" {
@@ -61,24 +60,24 @@ func Handler(s *g.Service, identity Identity) http.Handler {
 	}
 	mux.HandleFunc("GET /api/v1/groups/operations/archive-settings", wrap(func(w http.ResponseWriter, r *http.Request, p account.Principal) {
 		if r.URL.RawQuery != "" {
-			write(w, nil, g.ErrInvalid)
+			write(w, r, nil, g.ErrInvalid)
 			return
 		}
 		value, err := s.ArchiveSettings(r.Context(), p)
-		write(w, value, err)
+		writePrivate(w, r, value, err)
 	}))
 	mux.HandleFunc("PUT /api/v1/groups/operations/archive-settings", wrap(func(w http.ResponseWriter, r *http.Request, p account.Principal) {
 		if r.URL.RawQuery != "" {
-			write(w, nil, g.ErrInvalid)
+			write(w, r, nil, g.ErrInvalid)
 			return
 		}
 		var input g.ArchiveSettingsInput
 		if err := decode(w, r, "ArchiveSettingsInput", &input); err != nil {
-			write(w, nil, err)
+			write(w, r, nil, err)
 			return
 		}
 		value, err := s.UpdateArchiveSettings(r.Context(), p, r.Header.Get("Idempotency-Key"), input)
-		write(w, value, err)
+		write(w, r, value, err)
 	}))
 	workerArchiveSettings := ArchiveSettingsWorkerHandler(s, nil)
 	mux.Handle("GET /api/v1/groups/operations/archive-settings/worker", workerArchiveSettings)
@@ -87,148 +86,148 @@ func Handler(s *g.Service, identity Identity) http.Handler {
 	mux.HandleFunc("GET /api/v1/groups/me", wrap(func(w http.ResponseWriter, r *http.Request, p account.Principal) {
 		cursor, limit, e := pagination(r)
 		if e != nil {
-			write(w, nil, e)
+			write(w, r, nil, e)
 			return
 		}
 		v, e := s.MyGroups(r.Context(), p, cursor, limit)
-		write(w, v, e)
+		write(w, r, v, e)
 	}))
 	mux.HandleFunc("GET /api/v1/groups/directory", wrap(func(w http.ResponseWriter, r *http.Request, p account.Principal) {
 		q := r.URL.Query()
 		cursor, limit, e := pagination(r, "school", "category")
 		if e != nil {
-			write(w, nil, e)
+			write(w, r, nil, e)
 			return
 		}
 		payload, e := s.DirectoryEncoded(r.Context(), p, g.DirectoryQuery{School: q.Get("school"), Category: q.Get("category"), Cursor: cursor, Limit: limit})
 		if e != nil {
-			write(w, nil, e)
+			write(w, r, nil, e)
 			return
 		}
 		transport.RespondConditionalBytes(w, r, r.URL.Path+"\x00"+p.Key()+"\x00"+r.URL.RawQuery, false, payload)
 	}))
 	mux.HandleFunc("GET /api/v1/groups/{group}", wrap(func(w http.ResponseWriter, r *http.Request, p account.Principal) {
 		v, e := s.Configuration(r.Context(), p, r.PathValue("group"))
-		write(w, v, e)
+		writePrivate(w, r, v, e)
 	}))
 	mux.HandleFunc("PUT /api/v1/groups/{group}", wrap(func(w http.ResponseWriter, r *http.Request, p account.Principal) {
 		var c g.GroupConfigInput
 		if e := decode(w, r, "GroupConfigInput", &c); e != nil {
-			write(w, nil, e)
+			write(w, r, nil, e)
 			return
 		}
 		if c.ID != r.PathValue("group") {
-			write(w, nil, g.ErrInvalid)
+			write(w, r, nil, g.ErrInvalid)
 			return
 		}
 		v, e := s.Configure(r.Context(), p, r.Header.Get("Idempotency-Key"), c)
-		write(w, v, e)
+		write(w, r, v, e)
 	}))
 	mux.HandleFunc("POST /api/v1/groups/{group}/commands", wrap(func(w http.ResponseWriter, r *http.Request, p account.Principal) {
 		var c g.Command
 		if e := decode(w, r, "Command", &c); e != nil {
-			write(w, nil, e)
+			write(w, r, nil, e)
 			return
 		}
 		v, e := s.Command(r.Context(), p, r.PathValue("group"), r.Header.Get("Idempotency-Key"), c)
-		write(w, v, e)
+		write(w, r, v, e)
 	}))
 	mux.HandleFunc("GET /api/v1/groups", wrap(func(w http.ResponseWriter, r *http.Request, p account.Principal) {
 		cursor, limit, e := pagination(r, "q")
 		if e != nil {
-			write(w, nil, e)
+			write(w, r, nil, e)
 			return
 		}
 		v, e := s.SearchGroups(r.Context(), p, cursor, limit, r.URL.Query().Get("q"))
-		write(w, v, e)
+		writePrivate(w, r, v, e)
 	}))
 	mux.HandleFunc("GET /api/v1/groups/{group}/progress", wrap(func(w http.ResponseWriter, r *http.Request, p account.Principal) {
 		v, e := s.Progress(r.Context(), p, r.PathValue("group"))
-		write(w, v, e)
+		write(w, r, v, e)
 	}))
 	mux.HandleFunc("POST /api/v1/groups/{group}/batch", wrap(func(w http.ResponseWriter, r *http.Request, p account.Principal) {
 		var in g.Bulk
 		if e := decode(w, r, "Bulk", &in); e != nil {
-			write(w, nil, e)
+			write(w, r, nil, e)
 			return
 		}
 		v, e := s.Batch(r.Context(), p, r.PathValue("group"), r.Header.Get("Idempotency-Key"), in)
-		write(w, v, e)
+		write(w, r, v, e)
 	}))
 	mux.HandleFunc("POST /api/v1/groups/blacklists", wrap(func(w http.ResponseWriter, r *http.Request, p account.Principal) {
 		var in g.BlacklistInput
 		if e := decode(w, r, "BlacklistInput", &in); e != nil {
-			write(w, nil, e)
+			write(w, r, nil, e)
 			return
 		}
 		v, e := s.Blacklists(r.Context(), p, r.Header.Get("Idempotency-Key"), in)
-		write(w, v, e)
+		write(w, r, v, e)
 	}))
 	mux.HandleFunc("GET /api/v1/groups/{group}/members", wrap(func(w http.ResponseWriter, r *http.Request, p account.Principal) {
 		cursor, limit, e := pagination(r, "state", "joined", "exempt")
 		if e != nil {
-			write(w, nil, e)
+			write(w, r, nil, e)
 			return
 		}
 		joined, e := optionalBool(r, "joined")
 		if e != nil {
-			write(w, nil, e)
+			write(w, r, nil, e)
 			return
 		}
 		exempt, e := optionalBool(r, "exempt")
 		if e != nil {
-			write(w, nil, e)
+			write(w, r, nil, e)
 			return
 		}
 		v, e := s.QueryMembers(r.Context(), p, r.PathValue("group"), g.MemberQuery{Cursor: cursor, Limit: limit, State: r.URL.Query().Get("state"), Joined: joined, Exempt: exempt})
-		write(w, v, e)
+		write(w, r, v, e)
 	}))
 	mux.HandleFunc("GET /api/v1/groups/{group}/actions", wrap(func(w http.ResponseWriter, r *http.Request, p account.Principal) {
 		cursor, limit, e := pagination(r, "state", "kind", "order")
 		if e != nil {
-			write(w, nil, e)
+			write(w, r, nil, e)
 			return
 		}
 		q := r.URL.Query()
 		v, e := s.QueryActions(r.Context(), p, r.PathValue("group"), g.ActionQuery{Cursor: cursor, Limit: limit, Order: q.Get("order"), State: q.Get("state"), Kind: q.Get("kind")})
-		write(w, v, e)
+		write(w, r, v, e)
 	}))
 	mux.HandleFunc("GET /api/v1/groups/{group}/actions/{action}", wrap(func(w http.ResponseWriter, r *http.Request, p account.Principal) {
 		action, err := s.ReadAction(r.Context(), p, r.PathValue("group"), r.PathValue("action"))
-		write(w, action, err)
+		write(w, r, action, err)
 	}))
 	mux.HandleFunc("GET /api/v1/groups/{group}/reports", wrap(func(w http.ResponseWriter, r *http.Request, p account.Principal) {
 		cursor, limit, e := pagination(r, "state", "order")
 		if e != nil {
-			write(w, nil, e)
+			write(w, r, nil, e)
 			return
 		}
 		q := r.URL.Query()
 		v, e := s.QueryReports(r.Context(), p, r.PathValue("group"), g.ReportQuery{Cursor: cursor, Limit: limit, Order: q.Get("order"), State: q.Get("state")})
-		write(w, v, e)
+		write(w, r, v, e)
 	}))
 	mux.HandleFunc("GET /api/v1/groups/{group}/hits", wrap(func(w http.ResponseWriter, r *http.Request, p account.Principal) {
 		cursor, limit, e := pagination(r, "order")
 		if e != nil {
-			write(w, nil, e)
+			write(w, r, nil, e)
 			return
 		}
 		v, e := s.QueryHits(r.Context(), p, r.PathValue("group"), g.HitQuery{Cursor: cursor, Limit: limit, Order: r.URL.Query().Get("order")})
-		write(w, v, e)
+		write(w, r, v, e)
 	}))
 	mux.HandleFunc("GET /api/v1/groups/{group}/messages", wrap(func(w http.ResponseWriter, r *http.Request, p account.Principal) {
 		cursor, limit, e := pagination(r, "recalled", "order")
 		if e != nil {
-			write(w, nil, e)
+			write(w, r, nil, e)
 			return
 		}
 		recalled, e := optionalBool(r, "recalled")
 		if e != nil {
-			write(w, nil, e)
+			write(w, r, nil, e)
 			return
 		}
 		v, e := s.QueryMessages(r.Context(), p, r.PathValue("group"), g.MessageQuery{Cursor: cursor, Limit: limit, Order: r.URL.Query().Get("order"), Recalled: recalled})
-		write(w, v, e)
+		write(w, r, v, e)
 	}))
 	handleGroupPage(mux, wrap, "GET /api/v1/groups/{group}/subscriptions", s.Subscriptions)
 	handleGroupPage(mux, wrap, "GET /api/v1/groups/{group}/blacklist", s.Blacklist)
@@ -237,56 +236,34 @@ func Handler(s *g.Service, identity Identity) http.Handler {
 	handleGroupPage(mux, wrap, "GET /api/v1/groups/{group}/deliveries", s.Deliveries)
 	handleGroupPage(mux, wrap, "GET /api/v1/groups/{group}/audit", s.Audits)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mux.ServeHTTP(&errorNoStoreWriter{ResponseWriter: w}, r)
+		w.Header().Set("Cache-Control", "no-store")
+		mux.ServeHTTP(w, r)
 	})
-}
-
-type errorNoStoreWriter struct {
-	http.ResponseWriter
-	wroteHeader bool
-}
-
-func (w *errorNoStoreWriter) WriteHeader(status int) {
-	if !w.wroteHeader {
-		w.wroteHeader = true
-		if status >= 400 {
-			w.Header().Set("Cache-Control", "no-store")
-			w.Header().Del("ETag")
-		}
-	}
-	w.ResponseWriter.WriteHeader(status)
-}
-
-func (w *errorNoStoreWriter) Write(p []byte) (int, error) {
-	if !w.wroteHeader {
-		w.WriteHeader(http.StatusOK)
-	}
-	return w.ResponseWriter.Write(p)
 }
 
 // ArchiveSettingsWorkerHandler serves the worker policy and acknowledgment route.
 func ArchiveSettingsWorkerHandler(service *g.Service, authenticate func(*http.Request) error) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if authenticate == nil {
-			write(w, nil, g.ErrUnauthenticated)
+			write(w, r, nil, g.ErrUnauthenticated)
 			return
 		}
 		if err := authenticate(r); err != nil {
-			write(w, nil, err)
+			write(w, r, nil, err)
 			return
 		}
 		if r.URL.RawQuery != "" {
-			write(w, nil, g.ErrInvalid)
+			write(w, r, nil, g.ErrInvalid)
 			return
 		}
 		if r.Method == http.MethodPost {
 			var input g.ArchiveWorkerAck
 			if err := decode(w, r, "ArchiveWorkerAck", &input); err != nil {
-				write(w, nil, err)
+				write(w, r, nil, err)
 				return
 			}
 			if err := service.AcknowledgeArchiveWorker(r.Context(), input); err != nil {
-				write(w, nil, err)
+				write(w, r, nil, err)
 				return
 			}
 			w.Header().Set("Cache-Control", "no-store")
@@ -294,7 +271,7 @@ func ArchiveSettingsWorkerHandler(service *g.Service, authenticate func(*http.Re
 			return
 		}
 		value, err := service.ArchiveSettingsForWorker(r.Context())
-		write(w, value, err)
+		write(w, r, value, err)
 	})
 }
 
@@ -334,7 +311,8 @@ func pagination(r *http.Request, extra ...string) (string, int, error) {
 	return q.Get("cursor"), limit, nil
 }
 
-var contract = sync.OnceValues(func() (*openapi3.T, error) { return openapi3.NewLoader().LoadFromData(g.OpenAPI()) })
+// Load the embedded contract once at startup, before serving any writes.
+var requestSpec, requestSpecErr = openapi3.NewLoader().LoadFromData(g.OpenAPI())
 
 func decode(w http.ResponseWriter, r *http.Request, schema string, v any) error {
 	// Allow escaped Unicode at the schema limits, including 100 batch targets.
@@ -357,11 +335,14 @@ func decode(w http.ResponseWriter, r *http.Request, schema string, v any) error 
 	if e = json.Unmarshal(data, &value); e != nil {
 		return g.ErrInvalid
 	}
-	doc, e := contract()
-	if e != nil {
+	if requestSpecErr != nil || requestSpec.Components == nil {
 		return g.ErrUnavailable
 	}
-	definition := doc.Components.Schemas[schema].Value
+	ref := requestSpec.Components.Schemas[schema]
+	if ref == nil || ref.Value == nil {
+		return g.ErrUnavailable
+	}
+	definition := ref.Value
 	if e = definition.VisitJSON(value); e != nil {
 		var fieldError *openapi3.SchemaError
 		if schema == "GroupConfigInput" && errors.As(e, &fieldError) {
@@ -386,9 +367,15 @@ type problemResponse struct {
 	RetryAfterSeconds *int64 `json:"retry_after_seconds,omitempty"`
 }
 
-func write(w http.ResponseWriter, v any, e error) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
+func writePrivate(w http.ResponseWriter, r *http.Request, value any, err error) {
+	if err != nil {
+		write(w, r, nil, err)
+		return
+	}
+	transport.RespondPrivateJSON(w, r, value)
+}
+
+func write(w http.ResponseWriter, r *http.Request, v any, e error) {
 	if e != nil {
 		status, code := 503, g.ErrUnavailable.Error()
 		for _, pair := range []struct {
@@ -414,12 +401,14 @@ func write(w http.ResponseWriter, v any, e error) {
 			if detail.RetryAfterSeconds > 0 {
 				retry := detail.RetryAfterSeconds
 				resp.RetryAfterSeconds = &retry
-				w.Header().Set("Retry-After", strconv.FormatInt(retry, 10))
 			}
 		}
-		w.WriteHeader(status)
-		_ = json.NewEncoder(w).Encode(resp)
+		transport.WriteProblemJSON(w, r, status, resp)
 		return
 	}
-	_ = json.NewEncoder(w).Encode(v)
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method != http.MethodHead {
+		_ = json.NewEncoder(w).Encode(v)
+	}
 }

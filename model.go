@@ -81,10 +81,11 @@ type GroupSettings struct {
 }
 type GroupConfig struct {
 	GroupSettings
-	Number        string `json:"number"`
-	Revision      int64  `json:"revision"`
-	PasswordSet   bool   `json:"password_set"`
-	PasswordEpoch int64  `json:"password_epoch,omitempty"`
+	GracePolicyManaged bool   `json:"grace_policy_managed"`
+	Number             string `json:"number"`
+	Revision           int64  `json:"revision"`
+	PasswordSet        bool   `json:"password_set"`
+	PasswordEpoch      int64  `json:"password_epoch,omitempty"`
 }
 type GroupConfigInput struct {
 	GroupSettings

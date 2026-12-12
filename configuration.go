@@ -61,7 +61,8 @@ func (s *Service) Configure(ctx context.Context, p account.Principal, key string
 	if !validKey(key) {
 		return out, ErrInvalid
 	}
-	if !valid(in.ID, 128) {
+	// Top-level API paths cannot double as group identifiers.
+	if !valid(in.ID, 128) || in.ID == "*" || in.ID == "directory" || in.ID == "me" || in.ID == "operations" || in.ID == "blacklists" {
 		return out, NewErrorDetail(ErrUnprocessable, "invalid_field", "id", 0)
 	}
 	if !policy.ValidSchool(in.School) {
@@ -82,15 +83,9 @@ func (s *Service) Configure(ctx context.Context, p account.Principal, key string
 	if in.AutoActions == nil {
 		in.AutoActions = []string{}
 	}
-	var effGrace int64
-	var hasEffGrace bool
-	if s.Policies != nil {
-		gSecs, ge := s.effectiveGraceSeconds(ctx, GroupConfig{GroupSettings: in.GroupSettings})
-		if ge != nil {
-			return out, ge
-		}
-		effGrace = gSecs
-		hasEffGrace = true
+	effectiveGrace, err := s.effectiveGraceSeconds(ctx, GroupConfig{GroupSettings: in.GroupSettings})
+	if err != nil {
+		return out, err
 	}
 	e := s.runScoped(ctx, []string{"group:" + in.ID, "receipt:" + p.Key() + ":" + key}, func(tx Tx) error {
 		c := GroupConfig{GroupSettings: in.GroupSettings}
@@ -112,6 +107,11 @@ func (s *Service) Configure(ctx context.Context, p account.Principal, key string
 		}
 		if old.Revision != in.ExpectedRevision {
 			return NewErrorDetail(ErrConflict, "revision_mismatch", "expected_revision", 0)
+		}
+		// On creation the school supplies the grace period. Existing groups
+		// must echo the current value so an ignored override cannot look saved.
+		if old.Revision != 0 && c.GraceSeconds != effectiveGrace {
+			return NewErrorDetail(ErrUnprocessable, "invalid_field", "grace_seconds", 0)
 		}
 		record := configRecord{GroupConfig: c, PasswordDigest: old.PasswordDigest}
 		record.Number = old.Number
@@ -139,6 +139,7 @@ func (s *Service) Configure(ctx context.Context, p account.Principal, key string
 			}
 			return ErrUnprocessable
 		}
+		record.GraceSeconds = effectiveGrace
 		if e = tx.Put("config", c.ID, record); e != nil {
 			return e
 		}
@@ -149,16 +150,15 @@ func (s *Service) Configure(ctx context.Context, p account.Principal, key string
 			return e
 		}
 		out = record.GroupConfig
-		if hasEffGrace {
-			out.GraceSeconds = effGrace
-		}
 		return s.saveReceipt(tx, p.Key(), "configure", c.ID, key, in, out)
 	})
 	if e != nil {
 		return GroupConfig{}, e
 	}
-	if hasEffGrace {
-		out.GraceSeconds = effGrace
+	// A receipt can predate a school policy change.
+	out.GracePolicyManaged = s.Policies != nil
+	if out.GracePolicyManaged {
+		out.GraceSeconds = effectiveGrace
 	}
 	return out, nil
 }
@@ -179,12 +179,10 @@ func (s *Service) Configuration(ctx context.Context, p account.Principal, g stri
 	if e != nil {
 		return GroupConfig{}, e
 	}
-	if s.Policies != nil {
-		if effGrace, ge := s.effectiveGraceSeconds(ctx, c); ge != nil {
-			return GroupConfig{}, ge
-		} else {
-			c.GraceSeconds = effGrace
-		}
+	c.GracePolicyManaged = s.Policies != nil
+	c.GraceSeconds, e = s.effectiveGraceSeconds(ctx, c)
+	if e != nil {
+		return GroupConfig{}, e
 	}
 	return c, nil
 }

@@ -12,6 +12,7 @@ check: check-generated
 	test -n "$(STUHELPER_GROUPS_TEST_DSN)"
 	node --test koishi/*.test.mjs
 	pnpm exec stuhelper-check repository
+	pnpm exec stuhelper-check contracts
 	node scripts/check-module.mjs
 	pnpm exec stuhelper-check docs
 	pnpm exec stuhelper-check standards --gates=go-pgxpool,go-sqlc,go-outbox,go-etag --require-l3-cache --require-outbox

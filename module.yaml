@@ -36,6 +36,7 @@ scenario_tests:
     - accountquery/query_test.go#TestAccountQueryAuthorizationAndFailures
     - postgres/account_query_test.go#TestAccountQueryScopePaginationAndRuntime
   QQ-01:
+    - http_response_test.go#TestGroupsAuthenticationProblem
     - admission_transition_test.go#TestMutedAdmissionWaitsForDefiniteEligibility
     - admission_transition_test.go#TestJoinedAdmissionTransitions
     - audit_directory_test.go#TestDirectoryPaginatesVisibleGroupsAndDisclosesStageRules
@@ -52,6 +53,8 @@ scenario_tests:
     - audit_receipt_test.go#TestGroupMigrationPersistsExistingAdmissionHistory
     - facts_test.go#TestGroupFactsRejectsUnknownContradictoryAndFailedFacts
     - integration_test.go#TestPasswordDoesNotGrantStudentEligibilityAndBlacklistScope
+  QQ-GRACE-01:
+    - policies_test.go#TestGroupGracePeriodRejectsSchoolPolicyOverride
   QQ-03:
     - delivery_membership_test.go#TestConsumeFetchesFactsOutsideTransaction
     - qq_binding_event_test.go#TestQQBindingActualEnvelopeRecomputeReplayAndOldRevision
@@ -79,6 +82,8 @@ scenario_tests:
     - facts_test.go#TestGroupFactsFiltersFieldsAtServiceBoundary
     - integration_test.go#TestRulesCardsReportAndBatchPreview
   QQ-08:
+    - httpapi/handler_test.go#TestMissingRequestSchemaFailsClosed
+    - http_response_test.go#TestGroupIDsReserveRouteNames
     - outbox_resilience_test.go#TestUnknownWarningAfterRevocationUsesActualResult
     - outbox_resilience_test.go#TestExecuteRevocationCancelsActionAndFinishPreservesExecutedWarn
     - outbox_resilience_test.go#TestFanoutReceiverFailuresDoNotBlockHealthyTargetsOrSourceOutbox
@@ -177,4 +182,5 @@ scenario_tests:
   OUTBOX-LEASE-01:
     - postgres/standards_test.go#TestGroupsOutboxLeaseTakeoverDeadLetterAndAggregateOrder
   CACHE-L3-ETAG-01:
+    - http_response_test.go#TestGroupsConditionalReadsRecheckScopeAndContent
     - directory_cache_etag_test.go#TestDirectoryL3CacheAndConditionalETag304

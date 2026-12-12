@@ -176,3 +176,79 @@ func TestGroupsDynamicPoliciesAndDirectoryConditionalETag(t *testing.T) {
 		t.Fatalf("expected ErrUnavailable on policy outage, got %v", err)
 	}
 }
+
+func TestGroupGracePeriodRejectsSchoolPolicyOverride(t *testing.T) {
+	f := setup(t)
+	reg := policy.NewPlatformRegistry()
+	for _, d := range g.PolicyDescriptors() {
+		if err := reg.Register(d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	target := policy.Target{Key: g.PolicyGracePeriodDays, SchoolID: "school"}
+	repo := &stubGroupsPolicyRepo{values: map[policy.Target]json.RawMessage{target: json.RawMessage("7")}}
+	f.s.Policies = policy.NewStore(reg, repo, time.Minute)
+	const path = "/api/v1/groups/g"
+	const week = 7 * 86400
+	read := func(tag string) (g.GroupConfig, string) {
+		t.Helper()
+		h := httpapi.Handler(f.s, func(*http.Request) (account.Principal, error) { return manager, nil })
+		r := httptest.NewRequest(http.MethodGet, path, nil)
+		r.Header.Set("If-None-Match", tag)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		var saved g.GroupConfig
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &saved) != nil || w.Header().Get("ETag") == tag {
+			t.Fatal(w.Code, w.Header(), w.Body)
+		}
+		return saved, w.Header().Get("ETag")
+	}
+	initial, _ := read("")
+	if initial.GraceSeconds != week || !initial.GracePolicyManaged {
+		t.Fatal(initial)
+	}
+	audits, events := count(t, f, "g/audit"), pendingOutboxCount(t, f)
+	in := config()
+	in.ExpectedRevision = initial.Revision
+	in.GraceSeconds = 48 * 3600
+	refused := api(t, f, manager, http.MethodPut, path, "change-grace", in)
+	p := decodeProblem(t, refused, 422, "groups_unprocessable")
+	if p.Reason != "invalid_field" || p.Field != "grace_seconds" {
+		t.Fatal(p)
+	}
+	if current, _ := read(""); current.Revision != initial.Revision || count(t, f, "g/audit") != audits || pendingOutboxCount(t, f) != events {
+		t.Fatal("rejected grace override changed group state")
+	}
+	in.GraceSeconds = initial.GraceSeconds
+	in.Name = "Updated group"
+	invalid := struct {
+		g.GroupConfigInput
+		Managed bool `json:"grace_policy_managed"`
+	}{GroupConfigInput: in}
+	problem(t, api(t, f, manager, http.MethodPut, path, "force-edit", invalid), 422, "groups_unprocessable")
+	accepted := api(t, f, manager, http.MethodPut, path, "change-name", in)
+	stored, tag := read("")
+	if accepted.Code != 200 || stored.Revision != initial.Revision+1 || stored.Name != in.Name || stored.GraceSeconds != week {
+		t.Fatal(accepted.Code, stored)
+	}
+	repo.values[target] = json.RawMessage("14")
+	f.s.Policies.Invalidate(g.PolicyGracePeriodDays)
+	updated, _ := read(tag)
+	if updated.GraceSeconds != 2*week || updated.Revision != stored.Revision {
+		t.Fatal(updated.GraceSeconds, updated.Revision)
+	}
+	replay := api(t, f, manager, http.MethodPut, path, "change-name", in)
+	var result g.GroupConfig
+	if replay.Code != 200 || json.Unmarshal(replay.Body.Bytes(), &result) != nil || !result.GracePolicyManaged || result.GraceSeconds != updated.GraceSeconds || result.Revision != stored.Revision ||
+		count(t, f, "g/audit") != audits+1 || pendingOutboxCount(t, f) != events+1 {
+		t.Fatal("replay did not preserve revision and current policy", replay.Code, replay.Body)
+	}
+	f.s.Policies = nil
+	in.GraceSeconds = 48 * 3600
+	in.ExpectedRevision = updated.Revision
+	local := api(t, f, manager, http.MethodPut, path, "local-grace", in)
+	current, _ := read("")
+	if local.Code != 200 || current.GracePolicyManaged || current.GraceSeconds != in.GraceSeconds {
+		t.Fatal(local.Code, current)
+	}
+}
